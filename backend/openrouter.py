@@ -72,6 +72,9 @@ async def query_model(
                 'reasoning_details': message.get('reasoning_details')
             }
 
+    except httpx.TimeoutException:
+        print(f"Timeout querying model {model} (>{timeout}s)")
+        return None
     except Exception as e:
         print(f"Error querying model {model}: {e}")
         return None
@@ -79,7 +82,8 @@ async def query_model(
 
 async def query_models_parallel(
     models: List[str],
-    messages: List[Dict[str, str]]
+    messages: List[Dict[str, str]],
+    timeout: float = 120.0,
 ) -> Dict[str, Optional[Dict[str, Any]]]:
     """
     Query multiple models in parallel.
@@ -87,15 +91,18 @@ async def query_models_parallel(
     Args:
         models: List of OpenRouter model identifiers
         messages: List of message dicts to send to each model
+        timeout: Per-model timeout in seconds
 
     Returns:
         Dict mapping model identifier to response dict (or None if failed)
     """
-    # Create tasks for all models
-    tasks = [query_model(model, messages) for model in models]
+    async def _query_and_log(model: str) -> tuple[str, Optional[Dict[str, Any]]]:
+        print(f"  -> Querying {model}...")
+        result = await query_model(model, messages, timeout=timeout)
+        status = "OK" if result and result.get("content") else "FAILED"
+        print(f"  <- {model}: {status}")
+        return model, result
 
-    # Wait for all to complete
-    responses = await asyncio.gather(*tasks)
-
-    # Map models to their responses
-    return {model: response for model, response in zip(models, responses)}
+    tasks = [_query_and_log(m) for m in models]
+    results = await asyncio.gather(*tasks)
+    return {model: response for model, response in results}

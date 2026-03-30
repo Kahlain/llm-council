@@ -162,8 +162,8 @@ Now provide your evaluation and ranking:"""
     )
     messages = [{"role": "user", "content": ranking_prompt}]
 
-    # Get rankings from all council models in parallel
-    responses = await query_models_parallel(COUNCIL_MODELS, messages)
+    # Get rankings from all council models in parallel (90s timeout per model)
+    responses = await query_models_parallel(COUNCIL_MODELS, messages, timeout=90.0)
 
     # Format results
     stage2_results = []
