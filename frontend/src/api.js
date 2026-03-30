@@ -6,6 +6,17 @@ const API_BASE = 'http://localhost:8001';
 
 export const api = {
   /**
+   * Get the currently configured council models and chairman.
+   */
+  async getModels() {
+    const response = await fetch(`${API_BASE}/api/models`);
+    if (!response.ok) {
+      throw new Error('Failed to fetch model configuration');
+    }
+    return response.json();
+  },
+
+  /**
    * List all conversations.
    */
   async listConversations() {
@@ -47,6 +58,75 @@ export const api = {
   },
 
   /**
+   * Rename a conversation (update its title).
+   */
+  async renameConversation(conversationId, title) {
+    const response = await fetch(
+      `${API_BASE}/api/conversations/${conversationId}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ title }),
+      }
+    );
+
+    if (!response.ok) {
+      // Try to surface backend error details when possible.
+      let detail = '';
+      try {
+        const data = await response.json();
+        detail = data?.detail ? `: ${data.detail}` : '';
+      } catch {
+        // ignore parse errors
+      }
+      throw new Error(`Failed to rename conversation${detail}`);
+    }
+
+    return response.json();
+  },
+
+  /**
+   * Delete a conversation.
+   */
+  async deleteConversation(conversationId) {
+    const response = await fetch(
+      `${API_BASE}/api/conversations/${conversationId}`,
+      { method: 'DELETE' }
+    );
+    if (!response.ok) {
+      throw new Error('Failed to delete conversation');
+    }
+    return response.json();
+  },
+
+  /**
+   * Restore a soft-deleted conversation.
+   */
+  async restoreConversation(conversationId) {
+    const response = await fetch(
+      `${API_BASE}/api/conversations/${conversationId}/restore`,
+      { method: 'POST' }
+    );
+    if (!response.ok) {
+      throw new Error('Failed to restore conversation');
+    }
+    return response.json();
+  },
+
+  /**
+   * Permanently empty the trash folder (soft-deleted conversations).
+   */
+  async emptyTrash() {
+    const response = await fetch(`${API_BASE}/api/trash/empty`, { method: 'POST' });
+    if (!response.ok) {
+      throw new Error('Failed to empty trash');
+    }
+    return response.json();
+  },
+
+  /**
    * Send a message in a conversation.
    */
   async sendMessage(conversationId, content) {
@@ -73,7 +153,7 @@ export const api = {
    * @param {function} onEvent - Callback function for each event: (eventType, data) => void
    * @returns {Promise<void>}
    */
-  async sendMessageStream(conversationId, content, onEvent) {
+  async sendMessageStream(conversationId, content, onEvent, options = {}) {
     const response = await fetch(
       `${API_BASE}/api/conversations/${conversationId}/message/stream`,
       {
@@ -81,7 +161,7 @@ export const api = {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ content }),
+        body: JSON.stringify({ content, ...options }),
       }
     );
 

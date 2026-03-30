@@ -10,7 +10,17 @@ import json
 import asyncio
 
 from . import storage
-from .council import run_full_council, generate_conversation_title, stage1_collect_responses, stage2_collect_rankings, stage3_synthesize_final, calculate_aggregate_rankings
+from .council import (
+    run_full_council,
+    generate_conversation_title,
+    stage2_collect_rankings,
+    stage3_synthesize_final,
+    calculate_aggregate_rankings,
+    build_stage_messages,
+    sanitize_strict_output,
+)
+from .openrouter import query_model
+from .config import COUNCIL_MODELS, CHAIRMAN_MODEL, FOLLOWUP_CONTEXT_MAX_CHARS
 
 app = FastAPI(title="LLM Council API")
 
@@ -32,6 +42,8 @@ class CreateConversationRequest(BaseModel):
 class SendMessageRequest(BaseModel):
     """Request to send a message in a conversation."""
     content: str
+    # Strict mode: enforce cleaner outputs (no citations/URLs, follow formatting).
+    strict: bool = False
 
 
 class ConversationMetadata(BaseModel):
@@ -50,10 +62,73 @@ class Conversation(BaseModel):
     messages: List[Dict[str, Any]]
 
 
+class UpdateConversationRequest(BaseModel):
+    """Request to update a conversation (currently only supports title)."""
+    title: str
+
+
 @app.get("/")
 async def root():
     """Health check endpoint."""
     return {"status": "ok", "service": "LLM Council API"}
+
+
+@app.get("/api/models")
+async def get_models():
+    """
+    Return the currently configured council members and chairman.
+    Frontend uses this for the Help page so it stays in sync with backend config.
+    """
+    return {
+        "council_models": COUNCIL_MODELS,
+        "chairman_model": CHAIRMAN_MODEL,
+    }
+
+
+def _build_followup_context(conversation: Dict[str, Any], new_user_query: str) -> str:
+    """
+    Cheap follow-up memory: include the previous turn's Chairman (Stage 3) answer
+    (and the preceding question when available) as context for the next query.
+    """
+    if not conversation:
+        return new_user_query
+
+    messages = conversation.get("messages") or []
+    prev_stage3 = None
+    prev_user = None
+
+    # Find most recent assistant message that has a stage3 response
+    for idx in range(len(messages) - 1, -1, -1):
+        m = messages[idx] or {}
+        if m.get("role") != "assistant":
+            continue
+        stage3 = m.get("stage3") or {}
+        resp = (stage3.get("response") or "").strip()
+        if resp:
+            prev_stage3 = resp
+            # Find preceding user message (the question that led to that chairman answer)
+            for j in range(idx - 1, -1, -1):
+                um = messages[j] or {}
+                if um.get("role") == "user" and (um.get("content") or "").strip():
+                    prev_user = (um.get("content") or "").strip()
+                    break
+            break
+
+    if not prev_stage3:
+        return new_user_query
+
+    clipped = prev_stage3
+    if FOLLOWUP_CONTEXT_MAX_CHARS and len(clipped) > FOLLOWUP_CONTEXT_MAX_CHARS:
+        clipped = clipped[:FOLLOWUP_CONTEXT_MAX_CHARS].rstrip() + "\n…"
+
+    parts = [
+        "Context from previous turn (for continuity):",
+    ]
+    if prev_user:
+        parts.append(f"Previous question:\n{prev_user}")
+    parts.append(f"Chairman final answer:\n{clipped}")
+    parts.append(f"Follow-up question:\n{new_user_query}")
+    return "\n\n".join(parts)
 
 
 @app.get("/api/conversations", response_model=List[ConversationMetadata])
@@ -79,6 +154,48 @@ async def get_conversation(conversation_id: str):
     return conversation
 
 
+@app.patch("/api/conversations/{conversation_id}", response_model=Conversation)
+async def update_conversation(conversation_id: str, request: UpdateConversationRequest):
+    """Update conversation metadata (e.g., title)."""
+    conversation = storage.get_conversation(conversation_id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    # Basic validation (keep it simple for UX; frontend can also validate)
+    title = (request.title or "").strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Title cannot be empty")
+
+    storage.update_conversation_title(conversation_id, title)
+    updated = storage.get_conversation(conversation_id)
+    return updated
+
+
+@app.delete("/api/conversations/{conversation_id}")
+async def delete_conversation(conversation_id: str):
+    """Soft-delete a conversation (move to trash)."""
+    deleted = storage.delete_conversation(conversation_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return {"status": "deleted"}
+
+
+@app.post("/api/conversations/{conversation_id}/restore")
+async def restore_conversation(conversation_id: str):
+    """Restore a soft-deleted conversation from trash."""
+    restored = storage.restore_conversation(conversation_id)
+    if not restored:
+        raise HTTPException(status_code=404, detail="Conversation not found in trash")
+    return {"status": "restored"}
+
+
+@app.post("/api/trash/empty")
+async def empty_trash():
+    """Permanently delete all conversations in trash."""
+    deleted_count = storage.empty_trash()
+    return {"status": "emptied", "deleted_count": deleted_count}
+
+
 @app.post("/api/conversations/{conversation_id}/message")
 async def send_message(conversation_id: str, request: SendMessageRequest):
     """
@@ -93,6 +210,9 @@ async def send_message(conversation_id: str, request: SendMessageRequest):
     # Check if this is the first message
     is_first_message = len(conversation["messages"]) == 0
 
+    # Build follow-up context BEFORE saving this new user message (so we can reference the previous turn).
+    contextual_query = _build_followup_context(conversation, request.content)
+
     # Add user message
     storage.add_user_message(conversation_id, request.content)
 
@@ -103,7 +223,8 @@ async def send_message(conversation_id: str, request: SendMessageRequest):
 
     # Run the 3-stage council process
     stage1_results, stage2_results, stage3_result, metadata = await run_full_council(
-        request.content
+        contextual_query,
+        strict=request.strict
     )
 
     # Add assistant message with all stages
@@ -111,7 +232,8 @@ async def send_message(conversation_id: str, request: SendMessageRequest):
         conversation_id,
         stage1_results,
         stage2_results,
-        stage3_result
+        stage3_result,
+        metadata=metadata
     )
 
     # Return the complete response with metadata
@@ -139,6 +261,9 @@ async def send_message_stream(conversation_id: str, request: SendMessageRequest)
 
     async def event_generator():
         try:
+            # Build follow-up context BEFORE saving this new user message (so we can reference the previous turn).
+            contextual_query = _build_followup_context(conversation, request.content)
+
             # Add user message
             storage.add_user_message(conversation_id, request.content)
 
@@ -147,20 +272,65 @@ async def send_message_stream(conversation_id: str, request: SendMessageRequest)
             if is_first_message:
                 title_task = asyncio.create_task(generate_conversation_title(request.content))
 
-            # Stage 1: Collect responses
-            yield f"data: {json.dumps({'type': 'stage1_start'})}\n\n"
-            stage1_results = await stage1_collect_responses(request.content)
-            yield f"data: {json.dumps({'type': 'stage1_complete', 'data': stage1_results})}\n\n"
+            # Stage 1: Stream responses as each model finishes
+            stage1_models = COUNCIL_MODELS
+            yield f"data: {json.dumps({'type': 'stage1_start', 'models': stage1_models})}\n\n"
+
+            messages = build_stage_messages(contextual_query, strict=request.strict)
+
+            async def _call_one(m: str):
+                # Return (model, response) so we can identify which model finished.
+                return m, await query_model(m, messages)
+
+            tasks = [asyncio.create_task(_call_one(model)) for model in stage1_models]
+
+            results_by_model: Dict[str, str] = {}
+            errors_by_model: Dict[str, str] = {}
+            completed = 0
+
+            for fut in asyncio.as_completed(tasks):
+                model, resp = await fut
+                completed += 1
+
+                if resp is None or resp.get("content") is None:
+                    msg = "Model failed to respond"
+                    errors_by_model[model] = msg
+                    yield f"data: {json.dumps({'type': 'stage1_model_error', 'model': model, 'message': msg, 'completed': completed, 'total': len(stage1_models)})}\n\n"
+                    continue
+
+                content = resp.get("content", "")
+                if request.strict:
+                    content = sanitize_strict_output(content)
+
+                results_by_model[model] = content
+                yield f"data: {json.dumps({'type': 'stage1_model_complete', 'model': model, 'response': content, 'completed': completed, 'total': len(stage1_models)})}\n\n"
+
+            stage1_results = [
+                {"model": model, "response": results_by_model.get(model, "")}
+                for model in stage1_models
+                if model in results_by_model
+            ]
+
+            yield f"data: {json.dumps({'type': 'stage1_complete', 'data': stage1_results, 'errors': errors_by_model})}\n\n"
 
             # Stage 2: Collect rankings
-            yield f"data: {json.dumps({'type': 'stage2_start'})}\n\n"
-            stage2_results, label_to_model = await stage2_collect_rankings(request.content, stage1_results)
+            yield f"data: {json.dumps({'type': 'stage2_start', 'models': stage1_models})}\n\n"
+            stage2_results, label_to_model = await stage2_collect_rankings(
+                contextual_query,
+                stage1_results,
+                strict=request.strict
+            )
             aggregate_rankings = calculate_aggregate_rankings(stage2_results, label_to_model)
             yield f"data: {json.dumps({'type': 'stage2_complete', 'data': stage2_results, 'metadata': {'label_to_model': label_to_model, 'aggregate_rankings': aggregate_rankings}})}\n\n"
 
             # Stage 3: Synthesize final answer
-            yield f"data: {json.dumps({'type': 'stage3_start'})}\n\n"
-            stage3_result = await stage3_synthesize_final(request.content, stage1_results, stage2_results)
+            yield f"data: {json.dumps({'type': 'stage3_start', 'chairman': 'current'})}\n\n"
+            stage3_result = await stage3_synthesize_final(
+                contextual_query,
+                stage1_results,
+                stage2_results,
+                strict=request.strict
+            )
             yield f"data: {json.dumps({'type': 'stage3_complete', 'data': stage3_result})}\n\n"
 
             # Wait for title generation if it was started
@@ -174,7 +344,11 @@ async def send_message_stream(conversation_id: str, request: SendMessageRequest)
                 conversation_id,
                 stage1_results,
                 stage2_results,
-                stage3_result
+                stage3_result,
+                metadata={
+                    "label_to_model": label_to_model,
+                    "aggregate_rankings": aggregate_rankings
+                }
             )
 
             # Send completion event

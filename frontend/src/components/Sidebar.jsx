@@ -6,14 +6,35 @@ export default function Sidebar({
   currentConversationId,
   onSelectConversation,
   onNewConversation,
+  onShowHelp,
+  activeView,
 }) {
   return (
     <div className="sidebar">
       <div className="sidebar-header">
-        <h1>LLM Council</h1>
-        <button className="new-conversation-btn" onClick={onNewConversation}>
-          + New Conversation
-        </button>
+        <div className="sidebar-brand">
+          <img
+            className="brand-logo"
+            src="https://inocta.io/wp-content/uploads/2024/06/inocta-icon-secondary-full-color-rgb-4090px-w-72ppi.png"
+            alt="Inocta"
+          />
+          <div className="brand-text">
+            <div className="brand-name">Inocta</div>
+            <div className="brand-subtitle">LLM Council</div>
+          </div>
+        </div>
+        <div className="sidebar-actions">
+          <button
+            className={`help-btn ${activeView === 'help' ? 'active' : ''}`}
+            onClick={onShowHelp}
+            type="button"
+          >
+            Help
+          </button>
+          <button className="new-conversation-btn" onClick={onNewConversation} type="button">
+            + New Conversation
+          </button>
+        </div>
       </div>
 
       <div className="conversation-list">
@@ -26,14 +47,19 @@ export default function Sidebar({
               className={`conversation-item ${
                 conv.id === currentConversationId ? 'active' : ''
               }`}
-              onClick={() => onSelectConversation(conv.id)}
             >
-              <div className="conversation-title">
-                {conv.title || 'New Conversation'}
-              </div>
-              <div className="conversation-meta">
-                {conv.message_count} messages
-              </div>
+              <button
+                className="conversation-main"
+                type="button"
+                onClick={() => onSelectConversation(conv.id)}
+              >
+                <div className="conversation-title">
+                  {conv.title || 'New Conversation'}
+                </div>
+                <div className="conversation-meta">
+                  {conv.message_count} messages
+                </div>
+              </button>
             </div>
           ))
         )}

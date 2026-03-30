@@ -1,8 +1,9 @@
 """OpenRouter API client for making LLM requests."""
 
+import asyncio
 import httpx
 from typing import List, Dict, Any, Optional
-from .config import OPENROUTER_API_KEY, OPENROUTER_API_URL
+from .config import OPENROUTER_API_KEY, OPENROUTER_API_URL, APP_NAME, APP_URL
 
 
 async def query_model(
@@ -24,11 +25,34 @@ async def query_model(
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
+        # OpenRouter attribution/analytics headers:
+        # These prevent the provider dashboard from showing the app as "Unknown".
+        # See OpenRouter docs for recommended headers.
+        "HTTP-Referer": APP_URL,
+        "X-Title": APP_NAME,
     }
+
+    # Some providers reject certain roles (notably some "system" messages).
+    # To keep the app robust, we adapt messages for known-sensitive models.
+    def _normalize_messages_for_model(model_id: str, msgs: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        # DeepSeek models often reject system-role messages via OpenRouter (400 Bad Request).
+        # If we have a system message, fold it into the first user message.
+        if model_id.startswith("deepseek/"):
+            system_parts = [m.get("content", "") for m in msgs if m.get("role") == "system"]
+            non_system = [m for m in msgs if m.get("role") != "system"]
+            if system_parts and non_system:
+                # Prepend system instructions to the first user message.
+                first = non_system[0]
+                if first.get("role") == "user":
+                    first = {**first, "content": "\n\n".join(system_parts) + "\n\n" + (first.get("content", "") or "")}
+                    non_system[0] = first
+                return non_system
+            return non_system or msgs
+        return msgs
 
     payload = {
         "model": model,
-        "messages": messages,
+        "messages": _normalize_messages_for_model(model, messages),
     }
 
     try:
@@ -67,8 +91,6 @@ async def query_models_parallel(
     Returns:
         Dict mapping model identifier to response dict (or None if failed)
     """
-    import asyncio
-
     # Create tasks for all models
     tasks = [query_model(model, messages) for model in models]
 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
 import ChatInterface from './components/ChatInterface';
+import HelpPage from './components/HelpPage';
 import { api } from './api';
 import './App.css';
 
@@ -9,6 +10,9 @@ function App() {
   const [currentConversationId, setCurrentConversationId] = useState(null);
   const [currentConversation, setCurrentConversation] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [activeView, setActiveView] = useState('chat'); // 'chat' | 'help'
+  const [strictMode, setStrictMode] = useState(false);
+  const [deletedToast, setDeletedToast] = useState(null); // { id, title }
 
   // Load conversations on mount
   useEffect(() => {
@@ -55,6 +59,77 @@ function App() {
 
   const handleSelectConversation = (id) => {
     setCurrentConversationId(id);
+    setActiveView('chat');
+  };
+
+  const handleRenameConversation = async (id, title) => {
+    try {
+      const updated = await api.renameConversation(id, title);
+
+      // Update the sidebar list immediately (best UX)
+      setConversations((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, title: updated.title } : c))
+      );
+
+      // If the renamed conversation is currently open, update it too
+      if (currentConversationId === id) {
+        setCurrentConversation(updated);
+      }
+    } catch (error) {
+      console.error('Failed to rename conversation:', error);
+      alert(error.message || 'Failed to rename conversation');
+    }
+  };
+
+  const handleDeleteConversation = async (id) => {
+    const confirmed = window.confirm(
+      'Delete this conversation? You can undo for a short time.'
+    );
+    if (!confirmed) return;
+
+    try {
+      const deletedConv = conversations.find((c) => c.id === id);
+      await api.deleteConversation(id);
+
+      // Remove from sidebar list
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+
+      // If we deleted the currently open conversation, clear the main panel
+      if (currentConversationId === id) {
+        setCurrentConversationId(null);
+        setCurrentConversation(null);
+      }
+
+      // Show undo toast
+      const title = deletedConv?.title || 'Conversation';
+      setDeletedToast({ id, title });
+      window.clearTimeout(window.__inoctaUndoTimer);
+      window.__inoctaUndoTimer = window.setTimeout(() => {
+        setDeletedToast(null);
+      }, 10000);
+    } catch (error) {
+      console.error('Failed to delete conversation:', error);
+      alert('Failed to delete conversation');
+    }
+  };
+
+  const handleUndoDelete = async () => {
+    if (!deletedToast?.id) return;
+    const id = deletedToast.id;
+    try {
+      await api.restoreConversation(id);
+      setDeletedToast(null);
+      await loadConversations();
+      setCurrentConversationId(id);
+      setActiveView('chat');
+    } catch (error) {
+      console.error('Failed to restore conversation:', error);
+      alert('Failed to restore conversation');
+    }
+  };
+
+  const handleShowHelp = () => {
+    setActiveView((prev) => (prev === 'help' ? 'chat' : 'help'));
   };
 
   const handleSendMessage = async (content) => {
@@ -73,6 +148,8 @@ function App() {
       const assistantMessage = {
         role: 'assistant',
         stage1: null,
+        stage1_expected_models: null,
+        stage1_errors: null,
         stage2: null,
         stage3: null,
         metadata: null,
@@ -90,13 +167,44 @@ function App() {
       }));
 
       // Send message with streaming
-      await api.sendMessageStream(currentConversationId, content, (eventType, event) => {
+      await api.sendMessageStream(
+        currentConversationId,
+        content,
+        (eventType, event) => {
         switch (eventType) {
           case 'stage1_start':
             setCurrentConversation((prev) => {
               const messages = [...prev.messages];
               const lastMsg = messages[messages.length - 1];
               lastMsg.loading.stage1 = true;
+              lastMsg.stage1 = []; // start with empty list, fill as models complete
+              lastMsg.stage1_expected_models = event.models || null;
+              lastMsg.stage1_errors = {};
+              return { ...prev, messages };
+            });
+            break;
+
+          case 'stage1_model_complete':
+            setCurrentConversation((prev) => {
+              const messages = [...prev.messages];
+              const lastMsg = messages[messages.length - 1];
+              const existing = Array.isArray(lastMsg.stage1) ? lastMsg.stage1 : [];
+              // Replace existing entry for the model if present, else append
+              const next = existing.filter((r) => r.model !== event.model);
+              next.push({ model: event.model, response: event.response });
+              lastMsg.stage1 = next;
+              return { ...prev, messages };
+            });
+            break;
+
+          case 'stage1_model_error':
+            setCurrentConversation((prev) => {
+              const messages = [...prev.messages];
+              const lastMsg = messages[messages.length - 1];
+              lastMsg.stage1_errors = {
+                ...(lastMsg.stage1_errors || {}),
+                [event.model]: event.message || 'Model failed',
+              };
               return { ...prev, messages };
             });
             break;
@@ -106,6 +214,7 @@ function App() {
               const messages = [...prev.messages];
               const lastMsg = messages[messages.length - 1];
               lastMsg.stage1 = event.data;
+              lastMsg.stage1_errors = event.errors || lastMsg.stage1_errors || {};
               lastMsg.loading.stage1 = false;
               return { ...prev, messages };
             });
@@ -169,7 +278,9 @@ function App() {
           default:
             console.log('Unknown event type:', eventType);
         }
-      });
+      },
+      { strict: strictMode }
+      );
     } catch (error) {
       console.error('Failed to send message:', error);
       // Remove optimistic messages on error
@@ -188,12 +299,33 @@ function App() {
         currentConversationId={currentConversationId}
         onSelectConversation={handleSelectConversation}
         onNewConversation={handleNewConversation}
+        onShowHelp={handleShowHelp}
+        activeView={activeView}
       />
-      <ChatInterface
-        conversation={currentConversation}
-        onSendMessage={handleSendMessage}
-        isLoading={isLoading}
-      />
+      {activeView === 'help' ? (
+        <HelpPage />
+      ) : (
+        <ChatInterface
+          conversation={currentConversation}
+          onSendMessage={handleSendMessage}
+          isLoading={isLoading}
+          onRenameConversation={handleRenameConversation}
+          onDeleteConversation={handleDeleteConversation}
+          strictMode={strictMode}
+          onToggleStrictMode={() => setStrictMode((v) => !v)}
+        />
+      )}
+
+      {deletedToast && (
+        <div className="undo-toast" role="status" aria-live="polite">
+          <div className="undo-toast-text">
+            Deleted <strong>{deletedToast.title}</strong>
+          </div>
+          <button className="undo-toast-btn" type="button" onClick={handleUndoDelete}>
+            Undo
+          </button>
+        </div>
+      )}
     </div>
   );
 }

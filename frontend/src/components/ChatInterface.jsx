@@ -3,14 +3,27 @@ import ReactMarkdown from 'react-markdown';
 import Stage1 from './Stage1';
 import Stage2 from './Stage2';
 import Stage3 from './Stage3';
+import {
+  buildConversationMarkdown,
+  downloadMarkdown,
+  buildConversationJson,
+  downloadJson,
+} from '../utils/export';
 import './ChatInterface.css';
 
 export default function ChatInterface({
   conversation,
   onSendMessage,
   isLoading,
+  onRenameConversation,
+  onDeleteConversation,
+  strictMode,
+  onToggleStrictMode,
 }) {
   const [input, setInput] = useState('');
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -41,15 +54,132 @@ export default function ChatInterface({
     return (
       <div className="chat-interface">
         <div className="empty-state">
-          <h2>Welcome to LLM Council</h2>
+          <h2>Welcome to Inocta LLM Council</h2>
           <p>Create a new conversation to get started</p>
         </div>
       </div>
     );
   }
 
+  const openRename = () => {
+    setIsRenaming(true);
+    setRenameDraft(conversation.title || 'New Conversation');
+  };
+
+  const cancelRename = () => {
+    setIsRenaming(false);
+    setRenameDraft('');
+  };
+
+  const submitRename = async () => {
+    const next = (renameDraft || '').trim();
+    if (!next) return;
+    await onRenameConversation(conversation.id, next);
+    cancelRename();
+  };
+
+  const makeFilename = () =>
+    (conversation.title || 'conversation')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 60);
+
+  const handleExportMarkdown = () => {
+    const md = buildConversationMarkdown(conversation);
+    downloadMarkdown(makeFilename(), md);
+    setIsExportMenuOpen(false);
+  };
+
+  const handleExportJson = () => {
+    const data = buildConversationJson(conversation);
+    downloadJson(makeFilename(), data);
+    setIsExportMenuOpen(false);
+  };
+
   return (
     <div className="chat-interface">
+      {/* Main-panel controls (requested): rename + delete for the selected conversation */}
+      <div className="conversation-toolbar">
+        <div className="conversation-toolbar-left">
+          <div className="conversation-toolbar-title">
+            {conversation.title || 'New Conversation'}
+          </div>
+        </div>
+        <div className="conversation-toolbar-right">
+          <div className="export-menu">
+            <button
+              className="toolbar-btn"
+              type="button"
+              onClick={() => setIsExportMenuOpen((v) => !v)}
+              aria-expanded={isExportMenuOpen}
+              aria-haspopup="menu"
+            >
+              Export ▾
+            </button>
+            {isExportMenuOpen && (
+              <div className="export-dropdown" role="menu">
+                <button className="export-item" type="button" onClick={handleExportMarkdown}>
+                  Export Markdown (.md)
+                </button>
+                <button className="export-item" type="button" onClick={handleExportJson}>
+                  Export JSON (.json)
+                </button>
+              </div>
+            )}
+          </div>
+          <label
+            className="strict-toggle"
+            title="Clean mode removes links/citations and tries to enforce clean, copy-friendly formatting."
+          >
+            <input
+              type="checkbox"
+              checked={Boolean(strictMode)}
+              onChange={onToggleStrictMode}
+            />
+            <span>Clean</span>
+          </label>
+          {isRenaming ? (
+            <>
+              <input
+                className="toolbar-input"
+                value={renameDraft}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') submitRename();
+                  if (e.key === 'Escape') cancelRename();
+                }}
+                aria-label="Rename conversation"
+              />
+              <button
+                className="toolbar-btn"
+                type="button"
+                onClick={submitRename}
+                disabled={!renameDraft.trim()}
+              >
+                Save
+              </button>
+              <button className="toolbar-btn" type="button" onClick={cancelRename}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="toolbar-btn" type="button" onClick={openRename}>
+                Rename
+              </button>
+              <button
+                className="toolbar-btn danger"
+                type="button"
+                onClick={() => onDeleteConversation(conversation.id)}
+              >
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
       <div className="messages-container">
         {conversation.messages.length === 0 ? (
           <div className="empty-state">
@@ -76,16 +206,22 @@ export default function ChatInterface({
                   {msg.loading?.stage1 && (
                     <div className="stage-loading">
                       <div className="spinner"></div>
-                      <span>Running Stage 1: Collecting individual responses...</span>
+                      <span>Stage 1: Gathering first opinions from each model...</span>
                     </div>
                   )}
-                  {msg.stage1 && <Stage1 responses={msg.stage1} />}
+                  {(msg.stage1_expected_models || msg.stage1) && (
+                    <Stage1
+                      responses={msg.stage1 || []}
+                      expectedModels={msg.stage1_expected_models || null}
+                      errorsByModel={msg.stage1_errors || null}
+                    />
+                  )}
 
                   {/* Stage 2 */}
                   {msg.loading?.stage2 && (
                     <div className="stage-loading">
                       <div className="spinner"></div>
-                      <span>Running Stage 2: Peer rankings...</span>
+                      <span>Stage 2: Models are reviewing and ranking each other...</span>
                     </div>
                   )}
                   {msg.stage2 && (
@@ -100,7 +236,7 @@ export default function ChatInterface({
                   {msg.loading?.stage3 && (
                     <div className="stage-loading">
                       <div className="spinner"></div>
-                      <span>Running Stage 3: Final synthesis...</span>
+                      <span>Stage 3: Chairman is writing the final answer...</span>
                     </div>
                   )}
                   {msg.stage3 && <Stage3 finalResponse={msg.stage3} />}
@@ -120,26 +256,27 @@ export default function ChatInterface({
         <div ref={messagesEndRef} />
       </div>
 
-      {conversation.messages.length === 0 && (
-        <form className="input-form" onSubmit={handleSubmit}>
-          <textarea
-            className="message-input"
-            placeholder="Ask your question... (Shift+Enter for new line, Enter to send)"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={isLoading}
-            rows={3}
-          />
-          <button
-            type="submit"
-            className="send-button"
-            disabled={!input.trim() || isLoading}
-          >
-            Send
-          </button>
-        </form>
-      )}
+      {/* Important: keep the input visible even after the first message.
+          The previous code only rendered the input when there were 0 messages,
+          which made the app unusable after you sent the first prompt. */}
+      <form className="input-form" onSubmit={handleSubmit}>
+        <textarea
+          className="message-input"
+          placeholder="Ask your question... (Shift+Enter for new line, Enter to send)"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKeyDown}
+          disabled={isLoading}
+          rows={3}
+        />
+        <button
+          type="submit"
+          className="send-button"
+          disabled={!input.trim() || isLoading}
+        >
+          Send
+        </button>
+      </form>
     </div>
   );
 }

@@ -1,11 +1,64 @@
 """3-stage LLM Council orchestration."""
 
+import re
+from collections import defaultdict
 from typing import List, Dict, Any, Tuple
 from .openrouter import query_models_parallel, query_model
 from .config import COUNCIL_MODELS, CHAIRMAN_MODEL
 
 
-async def stage1_collect_responses(user_query: str) -> List[Dict[str, Any]]:
+def _strict_system_prompt() -> str:
+    """
+    Strict mode: enforce clean, copy-friendly formatting.
+    (Some models like to add citations/links; this discourages that.)
+    """
+    return (
+        "You must follow these rules strictly:\n"
+        "- Do NOT include citations, sources, references, or URLs.\n"
+        "- Do NOT include markdown links.\n"
+        "- Be concise and answer directly.\n"
+        "- If the user asks for a specific format (e.g., 'just the number'), follow it exactly.\n"
+    )
+
+
+def build_stage_messages(user_query: str, strict: bool) -> List[Dict[str, str]]:
+    """
+    Build messages for model calls.
+    We use a system message only when strict mode is enabled.
+    """
+    if strict:
+        return [
+            {"role": "system", "content": _strict_system_prompt()},
+            {"role": "user", "content": user_query},
+        ]
+    return [{"role": "user", "content": user_query}]
+
+
+def sanitize_strict_output(text: str) -> str:
+    """
+    Best-effort cleanup for strict mode.
+    Removes URLs and common 'Sources:' sections that some models append anyway.
+    """
+    if not text:
+        return text
+
+    # Remove common "Sources:" sections
+    text = re.split(r"\n\s*(Sources?:|References?:)\s*\n", text, maxsplit=1)[0]
+
+    # Remove markdown links [label](url)
+    text = re.sub(r"\[([^\]]+)\]\((https?://[^\)]+)\)", r"\1", text)
+
+    # Remove bare URLs
+    text = re.sub(r"https?://\S+", "", text)
+
+    # Remove bracketed citation patterns like [example.com] or [1]
+    text = re.sub(r"\[[^\]]+\]", "", text)
+
+    # Clean trailing whitespace lines
+    return "\n".join([line.rstrip() for line in text.strip().splitlines()]).strip()
+
+
+async def stage1_collect_responses(user_query: str, strict: bool = False) -> List[Dict[str, Any]]:
     """
     Stage 1: Collect individual responses from all council models.
 
@@ -15,7 +68,7 @@ async def stage1_collect_responses(user_query: str) -> List[Dict[str, Any]]:
     Returns:
         List of dicts with 'model' and 'response' keys
     """
-    messages = [{"role": "user", "content": user_query}]
+    messages = build_stage_messages(user_query, strict)
 
     # Query all models in parallel
     responses = await query_models_parallel(COUNCIL_MODELS, messages)
@@ -24,9 +77,12 @@ async def stage1_collect_responses(user_query: str) -> List[Dict[str, Any]]:
     stage1_results = []
     for model, response in responses.items():
         if response is not None:  # Only include successful responses
+            content = response.get('content', '')
+            if strict:
+                content = sanitize_strict_output(content)
             stage1_results.append({
                 "model": model,
-                "response": response.get('content', '')
+                "response": content
             })
 
     return stage1_results
@@ -34,7 +90,8 @@ async def stage1_collect_responses(user_query: str) -> List[Dict[str, Any]]:
 
 async def stage2_collect_rankings(
     user_query: str,
-    stage1_results: List[Dict[str, Any]]
+    stage1_results: List[Dict[str, Any]],
+    strict: bool = False
 ) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
     """
     Stage 2: Each model ranks the anonymized responses.
@@ -61,7 +118,17 @@ async def stage2_collect_rankings(
         for label, result in zip(labels, stage1_results)
     ])
 
-    ranking_prompt = f"""You are evaluating different responses to the following question:
+    strict_rules = ""
+    if strict:
+        strict_rules = (
+            "\n\nSTRICT MODE RULES:\n"
+            "- Do NOT include citations, sources, references, or URLs.\n"
+            "- Do NOT include markdown links.\n"
+            "- Keep the evaluation concise.\n"
+        )
+
+    ranking_prompt = (
+        f"""You are evaluating different responses to the following question:
 
 Question: {user_query}
 
@@ -91,7 +158,8 @@ FINAL RANKING:
 3. Response B
 
 Now provide your evaluation and ranking:"""
-
+        + strict_rules
+    )
     messages = [{"role": "user", "content": ranking_prompt}]
 
     # Get rankings from all council models in parallel
@@ -102,6 +170,8 @@ Now provide your evaluation and ranking:"""
     for model, response in responses.items():
         if response is not None:
             full_text = response.get('content', '')
+            if strict:
+                full_text = sanitize_strict_output(full_text)
             parsed = parse_ranking_from_text(full_text)
             stage2_results.append({
                 "model": model,
@@ -115,7 +185,8 @@ Now provide your evaluation and ranking:"""
 async def stage3_synthesize_final(
     user_query: str,
     stage1_results: List[Dict[str, Any]],
-    stage2_results: List[Dict[str, Any]]
+    stage2_results: List[Dict[str, Any]],
+    strict: bool = False
 ) -> Dict[str, Any]:
     """
     Stage 3: Chairman synthesizes final response.
@@ -128,18 +199,28 @@ async def stage3_synthesize_final(
     Returns:
         Dict with 'model' and 'response' keys
     """
-    # Build comprehensive context for chairman
+    # Build comprehensive context for chairman (anonymized to prevent brand bias)
     stage1_text = "\n\n".join([
-        f"Model: {result['model']}\nResponse: {result['response']}"
-        for result in stage1_results
+        f"Council Member {i + 1}:\n{result['response']}"
+        for i, result in enumerate(stage1_results)
     ])
 
     stage2_text = "\n\n".join([
-        f"Model: {result['model']}\nRanking: {result['ranking']}"
-        for result in stage2_results
+        f"Reviewer {i + 1}:\n{result['ranking']}"
+        for i, result in enumerate(stage2_results)
     ])
 
-    chairman_prompt = f"""You are the Chairman of an LLM Council. Multiple AI models have provided responses to a user's question, and then ranked each other's responses.
+    strict_rules = ""
+    if strict:
+        strict_rules = (
+            "\n\nSTRICT MODE RULES:\n"
+            "- Do NOT include citations, sources, references, or URLs.\n"
+            "- Do NOT include markdown links.\n"
+            "- Keep your answer clean and copy-friendly.\n"
+        )
+
+    chairman_prompt = (
+        f"""You are the Chairman of an LLM Council. Multiple AI models have provided responses to a user's question, and then ranked each other's responses.
 
 Original Question: {user_query}
 
@@ -153,9 +234,11 @@ Your task as Chairman is to synthesize all of this information into a single, co
 - The individual responses and their insights
 - The peer rankings and what they reveal about response quality
 - Any patterns of agreement or disagreement
+- If you identify factual errors that the majority missed or repeated, flag them explicitly rather than following the consensus
 
 Provide a clear, well-reasoned final answer that represents the council's collective wisdom:"""
-
+        + strict_rules
+    )
     messages = [{"role": "user", "content": chairman_prompt}]
 
     # Query the chairman model
@@ -170,7 +253,7 @@ Provide a clear, well-reasoned final answer that represents the council's collec
 
     return {
         "model": CHAIRMAN_MODEL,
-        "response": response.get('content', '')
+        "response": sanitize_strict_output(response.get('content', '')) if strict else response.get('content', '')
     }
 
 
@@ -184,8 +267,6 @@ def parse_ranking_from_text(ranking_text: str) -> List[str]:
     Returns:
         List of response labels in ranked order
     """
-    import re
-
     # Look for "FINAL RANKING:" section
     if "FINAL RANKING:" in ranking_text:
         # Extract everything after "FINAL RANKING:"
@@ -222,8 +303,6 @@ def calculate_aggregate_rankings(
     Returns:
         List of dicts with model name and average rank, sorted best to worst
     """
-    from collections import defaultdict
-
     # Track positions for each model
     model_positions = defaultdict(list)
 
@@ -293,7 +372,7 @@ Title:"""
     return title
 
 
-async def run_full_council(user_query: str) -> Tuple[List, List, Dict, Dict]:
+async def run_full_council(user_query: str, strict: bool = False) -> Tuple[List, List, Dict, Dict]:
     """
     Run the complete 3-stage council process.
 
@@ -304,7 +383,7 @@ async def run_full_council(user_query: str) -> Tuple[List, List, Dict, Dict]:
         Tuple of (stage1_results, stage2_results, stage3_result, metadata)
     """
     # Stage 1: Collect individual responses
-    stage1_results = await stage1_collect_responses(user_query)
+    stage1_results = await stage1_collect_responses(user_query, strict=strict)
 
     # If no models responded successfully, return error
     if not stage1_results:
@@ -314,7 +393,7 @@ async def run_full_council(user_query: str) -> Tuple[List, List, Dict, Dict]:
         }, {}
 
     # Stage 2: Collect rankings
-    stage2_results, label_to_model = await stage2_collect_rankings(user_query, stage1_results)
+    stage2_results, label_to_model = await stage2_collect_rankings(user_query, stage1_results, strict=strict)
 
     # Calculate aggregate rankings
     aggregate_rankings = calculate_aggregate_rankings(stage2_results, label_to_model)
@@ -323,7 +402,8 @@ async def run_full_council(user_query: str) -> Tuple[List, List, Dict, Dict]:
     stage3_result = await stage3_synthesize_final(
         user_query,
         stage1_results,
-        stage2_results
+        stage2_results,
+        strict=strict
     )
 
     # Prepare metadata

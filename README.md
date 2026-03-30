@@ -32,6 +32,12 @@ npm install
 cd ..
 ```
 
+### Node.js requirement (important)
+
+The frontend uses Vite. **Vite requires Node.js 20.19+ (or Node 22.12+).**
+
+If you use `nvm`, the included `./start.sh` script will automatically switch to a compatible Node version when starting the frontend.
+
 ### 2. Configure API Key
 
 Create a `.env` file in the project root:
@@ -78,6 +84,14 @@ npm run dev
 ```
 
 Then open http://localhost:5173 in your browser.
+
+## UX Features
+
+- **Rename & delete conversations**: Use the quick buttons in the left sidebar, or use the Rename/Delete controls at the top of the chat panel.
+- **Copy Chairman output as Markdown**: In Stage 3, click **Copy Markdown** to copy the Chairman response (final answer + note).
+- **Help page**: Click **Help** in the sidebar to learn how the 3-stage council flow works.
+- **Clean mode**: Toggle **Clean** in the chat toolbar to remove links/citations and enforce cleaner formatting.
+- **Export**: Use **Export** to download the whole conversation as **Markdown (.md)** or **JSON (.json)**.
 
 ## Tech Stack
 

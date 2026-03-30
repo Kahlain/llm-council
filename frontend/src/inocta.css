@@ -1,0 +1,59 @@
+/* Inocta brand tokens + app theme (light).
+   Source: /Inocta Branding Elements.md + inocta-brand.css (repo root)
+*/
+
+:root {
+  /* Brand palette */
+  --slate: #43505b;
+  --deep-teal: #50817c;
+  --terracotta: #ce8365;
+  --warm-sand: #e0a967;
+  --off-white: #f3f4ef;
+  --light-teal: #87ada2;
+  --light-slate: #99a0a4;
+  --beige: #d5ba98;
+  --dark-grey: #2c3e50;
+  --charcoal: #1a2530;
+  --white: #ffffff;
+
+  /* System */
+  --danger: #962531;
+  --warning: #d18f33;
+  --success: #4a7c59;
+
+  /* App semantic tokens */
+  --bg: var(--off-white);
+  --surface: var(--white);
+  --surface-2: rgba(67, 80, 91, 0.04);
+  --text: var(--charcoal);
+  --muted: rgba(67, 80, 91, 0.75);
+  --border: rgba(67, 80, 91, 0.16);
+  --shadow-lg: 0 10px 30px rgba(26, 37, 48, 0.08);
+
+  --primary: var(--deep-teal);
+  --primary-contrast: var(--white);
+  --primary-hover: var(--warm-sand);
+  --primary-hover-contrast: var(--slate);
+
+  --accent: var(--terracotta);
+  --focus-ring: rgba(80, 129, 124, 0.28);
+
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+}
+
+/* Typography (we don’t hard-depend on remote font downloads) */
+body {
+  font-family: Poppins, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Consistent focus */
+:where(button, a, input, textarea):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--primary);
+}
+

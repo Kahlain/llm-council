@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { getIconForModel, getModelShortName } from '../utils/modelUi';
 import './Stage2.css';
 
 function deAnonymizeText(text, labelToModel) {
@@ -38,7 +39,10 @@ export default function Stage2({ rankings, labelToModel, aggregateRankings }) {
             className={`tab ${activeTab === index ? 'active' : ''}`}
             onClick={() => setActiveTab(index)}
           >
-            {rank.model.split('/')[1] || rank.model}
+            {getIconForModel(rank.model) && (
+              <img className="model-icon" src={getIconForModel(rank.model)} alt="" />
+            )}
+            <span className="tab-text">{getModelShortName(rank.model)}</span>
           </button>
         ))}
       </div>

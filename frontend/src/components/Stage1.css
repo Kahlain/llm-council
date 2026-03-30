@@ -1,16 +1,23 @@
 .stage {
   margin: 24px 0;
   padding: 20px;
-  background: #fafafa;
+  background: var(--surface);
   border-radius: 8px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
 }
 
 .stage-title {
   margin: 0 0 16px 0;
-  color: #333;
+  color: var(--text);
   font-size: 16px;
   font-weight: 600;
+}
+
+.stage-subtitle {
+  margin: -8px 0 12px 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .tabs {
@@ -22,44 +29,83 @@
 
 .tab {
   padding: 8px 16px;
-  background: #ffffff;
-  border: 1px solid #d0d0d0;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 6px 6px 0 0;
-  color: #666;
+  color: var(--muted);
   cursor: pointer;
   font-size: 14px;
   transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tab:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tab.error {
+  border-color: rgba(150, 37, 49, 0.35);
+}
+
+.tab-status {
+  margin-left: 4px;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.tab-status.pending {
+  color: var(--muted);
+}
+
+.tab-status.done {
+  color: var(--success);
+}
+
+.tab-status.error {
+  color: var(--danger);
+}
+
+.model-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
 }
 
 .tab:hover {
-  background: #f0f0f0;
-  color: #333;
-  border-color: #4a90e2;
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: rgba(80, 129, 124, 0.45);
 }
 
 .tab.active {
-  background: #ffffff;
-  color: #4a90e2;
-  border-color: #4a90e2;
-  border-bottom-color: #ffffff;
+  background: var(--surface);
+  color: var(--primary);
+  border-color: var(--primary);
+  border-bottom-color: var(--surface);
   font-weight: 600;
 }
 
 .tab-content {
-  background: #ffffff;
+  background: var(--surface);
   padding: 16px;
   border-radius: 6px;
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--border);
 }
 
 .model-name {
-  color: #888;
+  color: var(--muted);
   font-size: 12px;
   margin-bottom: 12px;
   font-family: monospace;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .response-text {
-  color: #333;
+  color: var(--text);
   line-height: 1.6;
 }
