@@ -13,13 +13,11 @@ export default function Sidebar({
     <div className="sidebar">
       <div className="sidebar-header">
         <div className="sidebar-brand">
-          <img
-            className="brand-logo"
-            src="https://inocta.io/wp-content/uploads/2024/06/inocta-icon-secondary-full-color-rgb-4090px-w-72ppi.png"
-            alt="Inocta"
-          />
+          <div className="brand-lockup-chip">
+            <span className="brand-octa" role="img" aria-label="inocta.io" />
+          </div>
           <div className="brand-text">
-            <div className="brand-name">Inocta</div>
+            <div className="brand-name">inocta.io</div>
             <div className="brand-subtitle">LLM Council</div>
           </div>
         </div>
@@ -32,12 +30,13 @@ export default function Sidebar({
             Help
           </button>
           <button className="new-conversation-btn" onClick={onNewConversation} type="button">
-            + New Conversation
+            + New
           </button>
         </div>
       </div>
 
       <div className="conversation-list">
+        <div className="conversation-list-label">Sessions</div>
         {conversations.length === 0 ? (
           <div className="no-conversations">No conversations yet</div>
         ) : (
@@ -63,6 +62,11 @@ export default function Sidebar({
             </div>
           ))
         )}
+      </div>
+
+      <div className="sidebar-foot">
+        <div className="sidebar-foot-name">LLM Council</div>
+        <div className="sidebar-foot-meta">Structure It · deliberation console</div>
       </div>
     </div>
   );

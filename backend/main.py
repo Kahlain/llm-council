@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from typing import List, Dict, Any
+import os
 import uuid
 import json
 import asyncio
@@ -24,10 +25,16 @@ from .config import COUNCIL_MODELS, CHAIRMAN_MODEL, FOLLOWUP_CONTEXT_MAX_CHARS
 
 app = FastAPI(title="LLM Council API")
 
-# Enable CORS for local development
+# Enable CORS for local development.
+# Origins default to the standard local ports; override with CORS_ORIGINS
+# (comma-separated) to run the frontend on a non-default port.
+_default_origins = "http://localhost:5173,http://localhost:3000"
+_cors_origins = [
+    o.strip() for o in os.getenv("CORS_ORIGINS", _default_origins).split(",") if o.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -292,13 +299,16 @@ async def send_message_stream(conversation_id: str, request: SendMessageRequest)
                 model, resp = await fut
                 completed += 1
 
-                if resp is None or resp.get("content") is None:
-                    msg = "Model failed to respond"
+                content = resp.get("content")
+                # Failure = an error reason OR empty content. Surface the real
+                # reason (404, timeout, empty content, ...) instead of a generic
+                # message, so the Stage 1 UI can show WHY a model dropped out.
+                if resp.get("error") or not content or not content.strip():
+                    msg = resp.get("error") or "empty response"
                     errors_by_model[model] = msg
                     yield f"data: {json.dumps({'type': 'stage1_model_error', 'model': model, 'message': msg, 'completed': completed, 'total': len(stage1_models)})}\n\n"
                     continue
 
-                content = resp.get("content", "")
                 if request.strict:
                     content = sanitize_strict_output(content)
 

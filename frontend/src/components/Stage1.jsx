@@ -24,9 +24,10 @@ export default function Stage1({ responses, expectedModels, errorsByModel }) {
 
   return (
     <div className="stage stage1">
-      <h3 className="stage-title">Stage 1: Individual Responses</h3>
+      <div className="stage-eyebrow">Stage 1 · Opinions</div>
+      <h3 className="stage-title">Each member answered independently</h3>
       <div className="stage-subtitle">
-        Collecting responses: <strong>{completedCount}</strong> / <strong>{models.length}</strong>
+        Collected: <strong>{completedCount}</strong> / <strong>{models.length}</strong> members
       </div>
 
       <div className="tabs">
@@ -75,7 +76,14 @@ export default function Stage1({ responses, expectedModels, errorsByModel }) {
           <span>{models[activeTab]}</span>
         </div>
         <div className="response-text markdown-content">
-          <ReactMarkdown>{responseByModel.get(models[activeTab])}</ReactMarkdown>
+          {(() => {
+            const text = responseByModel.get(models[activeTab]);
+            return text && String(text).trim() ? (
+              <ReactMarkdown>{text}</ReactMarkdown>
+            ) : (
+              <em className="empty-response">This model returned an empty response.</em>
+            );
+          })()}
         </div>
       </div>
       )}

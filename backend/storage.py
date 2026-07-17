@@ -2,10 +2,34 @@
 
 import json
 import os
+import tempfile
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 from pathlib import Path
 from .config import DATA_DIR
+
+
+def _atomic_write_json(path: str, data: Dict[str, Any]):
+    """
+    Write JSON atomically: serialize to a temp file in the same directory, then
+    os.replace() over the target. A crash mid-write leaves the original intact
+    (or nothing), never a truncated/corrupt file.
+    """
+    directory = os.path.dirname(path) or "."
+    fd, tmp_path = tempfile.mkstemp(dir=directory, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)  # atomic on POSIX
+    except Exception:
+        # Clean up the temp file on any failure so we don't leak .tmp files.
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def ensure_data_dir():
@@ -46,10 +70,9 @@ def create_conversation(conversation_id: str) -> Dict[str, Any]:
         "messages": []
     }
 
-    # Save to file
+    # Save to file (atomic)
     path = get_conversation_path(conversation_id)
-    with open(path, 'w') as f:
-        json.dump(conversation, f, indent=2)
+    _atomic_write_json(path, conversation)
 
     return conversation
 
@@ -83,8 +106,7 @@ def save_conversation(conversation: Dict[str, Any]):
     ensure_data_dir()
 
     path = get_conversation_path(conversation['id'])
-    with open(path, 'w') as f:
-        json.dump(conversation, f, indent=2)
+    _atomic_write_json(path, conversation)
 
 
 def list_conversations() -> List[Dict[str, Any]]:
@@ -98,17 +120,23 @@ def list_conversations() -> List[Dict[str, Any]]:
 
     conversations = []
     for filename in os.listdir(DATA_DIR):
-        if filename.endswith('.json'):
-            path = os.path.join(DATA_DIR, filename)
+        if not filename.endswith('.json'):
+            continue
+        path = os.path.join(DATA_DIR, filename)
+        # Guard each file independently: one corrupt/hand-edited/partially-written
+        # file must not 500 the whole listing — skip it and log, keep the rest.
+        try:
             with open(path, 'r') as f:
                 data = json.load(f)
-                # Return metadata only
-                conversations.append({
-                    "id": data["id"],
-                    "created_at": data["created_at"],
-                    "title": data.get("title", "New Conversation"),
-                    "message_count": len(data["messages"])
-                })
+            conversations.append({
+                "id": data["id"],
+                "created_at": data["created_at"],
+                "title": data.get("title", "New Conversation"),
+                "message_count": len(data.get("messages", [])),
+            })
+        except (json.JSONDecodeError, KeyError, OSError, TypeError) as e:
+            print(f"Skipping unreadable conversation file {filename}: {e}")
+            continue
 
     # Sort by creation time, newest first
     conversations.sort(key=lambda x: x["created_at"], reverse=True)

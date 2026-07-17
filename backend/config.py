@@ -16,28 +16,28 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 if not OPENROUTER_API_KEY:
     raise RuntimeError("OPENROUTER_API_KEY is not set. Add it to .env or export it.")
 
-# Council members - list of OpenRouter model identifiers
+# Council members - list of OpenRouter model identifiers.
+# All IDs verified live against the OpenRouter /models catalog and probed for a
+# real completion. Diverse frontier models so peer review has genuine spread.
 COUNCIL_MODELS = [
-    # Requested upgrades:
-    # - GPT-5.2 (OpenAI)
-    # - Gemini 3 (Google)
-    #
-    # Notes:
-    # - OpenRouter model IDs are strings like "provider/model-name".
-    # - If OpenRouter returns "model not found", adjust these strings to match
-    #   the exact IDs shown in your OpenRouter dashboard.
-    "openai/gpt-5.4",                    # OpenAI GPT-5.4
-    "google/gemini-3.1-pro-preview",    # Google Gemini 3.1 Pro
-
-    # Keep a few strong complementary models for diversity:
-    "anthropic/claude-opus-4.5",        # Claude Opus 4.5
-    "deepseek/deepseek-r1",             # Deepseek R1
-    "x-ai/grok-4",                      # Grok 4 (xAI)
+    "openai/gpt-5.4",                   # OpenAI GPT-5.4
+    "google/gemini-3.1-pro-preview",   # Google Gemini 3.1 Pro
+    "anthropic/claude-opus-4.8",       # Anthropic Claude Opus 4.8
+    "deepseek/deepseek-v4-pro",        # DeepSeek V4 Pro
+    "x-ai/grok-4.5",                   # xAI Grok 4.5
 ]
 
-# Chairman model - synthesizes final response
-# Using Gemini 3 as chairman (requested)
-CHAIRMAN_MODEL = "google/gemini-3.1-pro-preview"
+# Chairman model - synthesizes the final answer.
+# Deliberately NOT a council member: the chairman must not grade or synthesize
+# its own anonymized answer, or the anti-bias premise breaks.
+CHAIRMAN_MODEL = "openai/gpt-5.5"
+
+# Max output tokens per model request. Reasoning models (grok/deepseek/gemini-pro)
+# spend tokens on reasoning first; too small a budget returns empty content.
+MAX_TOKENS = int(os.getenv("MAX_TOKENS", "4000"))
+# Title generation is a short one-liner; keep it cheap but leave enough headroom
+# that a reasoning-capable model still emits the title after any reasoning tokens.
+MAX_TOKENS_TITLE = int(os.getenv("MAX_TOKENS_TITLE", "256"))
 
 # OpenRouter API endpoint
 OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"

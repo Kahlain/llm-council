@@ -17,9 +17,10 @@
 }
 
 .conversation-toolbar-title {
-  font-size: 14px;
+  font-family: var(--display);
+  font-size: 16px;
   font-weight: 600;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .conversation-toolbar-right {
@@ -128,17 +129,33 @@
   height: 100%;
   color: var(--muted);
   text-align: center;
+  gap: 4px;
+}
+
+/* Octa watermark — the card's empty-state law: never a blank canvas. */
+.empty-state::before {
+  content: '';
+  width: 72px;
+  height: 72px;
+  margin-bottom: 18px;
+  background-color: var(--env);
+  opacity: 0.18;
+  -webkit-mask: url('https://io-brand-assets.vercel.app/icons/icon-primary-white.svg') no-repeat center / contain;
+  mask: url('https://io-brand-assets.vercel.app/icons/icon-primary-white.svg') no-repeat center / contain;
 }
 
 .empty-state h2 {
-  margin: 0 0 8px 0;
+  margin: 0 0 6px 0;
+  font-family: var(--display);
   font-size: 24px;
-  color: var(--text);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .empty-state p {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
+  color: var(--muted);
 }
 
 .message-group {
@@ -159,12 +176,16 @@
   letter-spacing: 0.5px;
 }
 
+.message-label {
+  font-family: var(--mono);
+}
+
 .user-message .message-content {
-  background: rgba(135, 173, 162, 0.20);
+  background: var(--env-tint);
   padding: 16px;
-  border-radius: 8px;
-  border: 1px solid rgba(80, 129, 124, 0.25);
-  color: var(--text);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
   line-height: 1.6;
   max-width: 80%;
   white-space: pre-wrap;
@@ -246,27 +267,23 @@
 
 .send-button {
   padding: 14px 28px;
-  background: var(--primary);
-  border: 1px solid var(--primary);
-  border-radius: 8px;
-  color: var(--primary-contrast);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-sm);
+  color: var(--white);
   font-size: 15px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: filter 0.2s;
   white-space: nowrap;
   align-self: flex-end;
 }
 
 .send-button:hover:not(:disabled) {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
-  color: var(--primary-hover-contrast);
+  filter: brightness(1.25);
 }
 
 .send-button:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: not-allowed;
-  background: #ccc;
-  border-color: #ccc;
 }

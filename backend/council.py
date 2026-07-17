@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from typing import List, Dict, Any, Tuple
 from .openrouter import query_models_parallel, query_model
-from .config import COUNCIL_MODELS, CHAIRMAN_MODEL
+from .config import COUNCIL_MODELS, CHAIRMAN_MODEL, MAX_TOKENS_TITLE
 
 
 def _strict_system_prompt() -> str:
@@ -45,20 +45,26 @@ def sanitize_strict_output(text: str) -> str:
     # Remove common "Sources:" sections
     text = re.split(r"\n\s*(Sources?:|References?:)\s*\n", text, maxsplit=1)[0]
 
-    # Remove markdown links [label](url)
+    # Remove markdown links [label](url) -> keep the label
     text = re.sub(r"\[([^\]]+)\]\((https?://[^\)]+)\)", r"\1", text)
 
     # Remove bare URLs
     text = re.sub(r"https?://\S+", "", text)
 
-    # Remove bracketed citation patterns like [example.com] or [1]
-    text = re.sub(r"\[[^\]]+\]", "", text)
+    # Remove ONLY citation-shaped brackets: numeric footnotes like [1], [12],
+    # [1, 2] and bracketed domains like [example.com]. Deliberately narrow so we
+    # never mangle legitimate content — code like arr[i], checkboxes [ ], or any
+    # prose that happens to use square brackets survives untouched.
+    text = re.sub(r"\[\d+(?:\s*,\s*\d+)*\]", "", text)           # [1], [1, 2]
+    text = re.sub(r"\[[\w-]+(?:\.[\w-]+)+\]", "", text)          # [example.com]
 
     # Clean trailing whitespace lines
     return "\n".join([line.rstrip() for line in text.strip().splitlines()]).strip()
 
 
-async def stage1_collect_responses(user_query: str, strict: bool = False) -> List[Dict[str, Any]]:
+async def stage1_collect_responses(
+    user_query: str, strict: bool = False
+) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
     """
     Stage 1: Collect individual responses from all council models.
 
@@ -66,26 +72,30 @@ async def stage1_collect_responses(user_query: str, strict: bool = False) -> Lis
         user_query: The user's question
 
     Returns:
-        List of dicts with 'model' and 'response' keys
+        Tuple of (results, errors_by_model). results is a list of dicts with
+        'model' and 'response' keys for models that returned real content;
+        errors_by_model maps a failed model to its human-readable reason.
     """
     messages = build_stage_messages(user_query, strict)
 
     # Query all models in parallel
     responses = await query_models_parallel(COUNCIL_MODELS, messages)
 
-    # Format results
     stage1_results = []
+    errors_by_model: Dict[str, str] = {}
     for model, response in responses.items():
-        if response is not None:  # Only include successful responses
-            content = response.get('content', '')
+        content = response.get('content')
+        # A real response requires truthy content and no error — a None dict or a
+        # {content: None, error: ...} both count as failures (they don't become
+        # blank council members downstream).
+        if content and content.strip() and not response.get('error'):
             if strict:
                 content = sanitize_strict_output(content)
-            stage1_results.append({
-                "model": model,
-                "response": content
-            })
+            stage1_results.append({"model": model, "response": content})
+        else:
+            errors_by_model[model] = response.get('error') or "no response"
 
-    return stage1_results
+    return stage1_results, errors_by_model
 
 
 async def stage2_collect_rankings(
@@ -165,11 +175,11 @@ Now provide your evaluation and ranking:"""
     # Get rankings from all council models in parallel (90s timeout per model)
     responses = await query_models_parallel(COUNCIL_MODELS, messages, timeout=90.0)
 
-    # Format results
+    # Format results — only include reviewers that returned real content.
     stage2_results = []
     for model, response in responses.items():
-        if response is not None:
-            full_text = response.get('content', '')
+        full_text = response.get('content')
+        if full_text and full_text.strip() and not response.get('error'):
             if strict:
                 full_text = sanitize_strict_output(full_text)
             parsed = parse_ranking_from_text(full_text)
@@ -244,16 +254,19 @@ Provide a clear, well-reasoned final answer that represents the council's collec
     # Query the chairman model
     response = await query_model(CHAIRMAN_MODEL, messages)
 
-    if response is None:
-        # Fallback if chairman fails
+    content = response.get('content')
+    if not content or not content.strip() or response.get('error'):
+        # Fallback if chairman fails — surface the reason so it isn't a mystery.
+        reason = response.get('error') or "no content"
         return {
             "model": CHAIRMAN_MODEL,
-            "response": "Error: Unable to generate final synthesis."
+            "response": f"Error: unable to generate final synthesis ({reason}).",
+            "error": reason,
         }
 
     return {
         "model": CHAIRMAN_MODEL,
-        "response": sanitize_strict_output(response.get('content', '')) if strict else response.get('content', '')
+        "response": sanitize_strict_output(content) if strict else content
     }
 
 
@@ -261,32 +274,37 @@ def parse_ranking_from_text(ranking_text: str) -> List[str]:
     """
     Parse the FINAL RANKING section from the model's response.
 
+    Only the text AFTER the "FINAL RANKING:" header is parsed. If the header is
+    absent we return [] (an explicit "unparsed" signal) rather than scraping
+    "Response X" mentions out of the discursive evaluation — doing that would
+    invent a ranking from the prose in reading order, which is worse than none.
+
+    De-duplicates while preserving first-seen order, so a model that repeats a
+    label in its list doesn't corrupt the aggregate.
+
     Args:
         ranking_text: The full text response from the model
 
     Returns:
-        List of response labels in ranked order
+        List of response labels in ranked order (empty if no FINAL RANKING header)
     """
-    # Look for "FINAL RANKING:" section
-    if "FINAL RANKING:" in ranking_text:
-        # Extract everything after "FINAL RANKING:"
-        parts = ranking_text.split("FINAL RANKING:")
-        if len(parts) >= 2:
-            ranking_section = parts[1]
-            # Try to extract numbered list format (e.g., "1. Response A")
-            # This pattern looks for: number, period, optional space, "Response X"
-            numbered_matches = re.findall(r'\d+\.\s*Response [A-Z]', ranking_section)
-            if numbered_matches:
-                # Extract just the "Response X" part
-                return [re.search(r'Response [A-Z]', m).group() for m in numbered_matches]
+    if "FINAL RANKING:" not in ranking_text:
+        return []
 
-            # Fallback: Extract all "Response X" patterns in order
-            matches = re.findall(r'Response [A-Z]', ranking_section)
-            return matches
+    ranking_section = ranking_text.split("FINAL RANKING:", 1)[1]
 
-    # Fallback: try to find any "Response X" patterns in order
-    matches = re.findall(r'Response [A-Z]', ranking_text)
-    return matches
+    # Prefer the strict numbered-list format (e.g. "1. Response A").
+    numbered = re.findall(r'\d+\.\s*(Response [A-Z])', ranking_section)
+    matches = numbered if numbered else re.findall(r'Response [A-Z]', ranking_section)
+
+    # De-dupe, keep first-seen order.
+    seen = set()
+    ordered = []
+    for label in matches:
+        if label not in seen:
+            seen.add(label)
+            ordered.append(label)
+    return ordered
 
 
 def calculate_aggregate_rankings(
@@ -307,11 +325,15 @@ def calculate_aggregate_rankings(
     model_positions = defaultdict(list)
 
     for ranking in stage2_results:
-        ranking_text = ranking['ranking']
+        # Reuse the already-parsed (deduped) ranking from Stage 2 when present;
+        # fall back to parsing the raw text for older stored data.
+        parsed_ranking = ranking.get('parsed_ranking')
+        if parsed_ranking is None:
+            parsed_ranking = parse_ranking_from_text(ranking.get('ranking', ''))
 
-        # Parse the ranking from the structured format
-        parsed_ranking = parse_ranking_from_text(ranking_text)
-
+        # A reviewer only contributes a position for models it actually ranked —
+        # omitted models get no vote from this reviewer, so average_rank stays
+        # honest (it is not skewed by treating an omission as any position).
         for position, label in enumerate(parsed_ranking, start=1):
             if label in label_to_model:
                 model_name = label_to_model[label]
@@ -353,14 +375,19 @@ Title:"""
 
     messages = [{"role": "user", "content": title_prompt}]
 
-    # Use gemini-2.5-flash for title generation (fast and cheap)
-    response = await query_model("google/gemini-2.5-flash", messages, timeout=30.0)
+    # Use gemini-2.5-flash for title generation (fast and cheap). A small token
+    # budget keeps it cheap; MAX_TOKENS_TITLE gives reasoning headroom so the
+    # title itself isn't starved to empty.
+    response = await query_model(
+        "google/gemini-2.5-flash", messages, timeout=30.0, max_tokens=MAX_TOKENS_TITLE
+    )
 
-    if response is None:
+    content = response.get('content')
+    if not content or not content.strip() or response.get('error'):
         # Fallback to a generic title
         return "New Conversation"
 
-    title = response.get('content', 'New Conversation').strip()
+    title = content.strip()
 
     # Clean up the title - remove quotes, limit length
     title = title.strip('"\'')
@@ -383,14 +410,14 @@ async def run_full_council(user_query: str, strict: bool = False) -> Tuple[List,
         Tuple of (stage1_results, stage2_results, stage3_result, metadata)
     """
     # Stage 1: Collect individual responses
-    stage1_results = await stage1_collect_responses(user_query, strict=strict)
+    stage1_results, stage1_errors = await stage1_collect_responses(user_query, strict=strict)
 
-    # If no models responded successfully, return error
+    # If no models responded successfully, return error (with per-model reasons)
     if not stage1_results:
         return [], [], {
             "model": "error",
             "response": "All models failed to respond. Please try again."
-        }, {}
+        }, {"stage1_errors": stage1_errors}
 
     # Stage 2: Collect rankings
     stage2_results, label_to_model = await stage2_collect_rankings(user_query, stage1_results, strict=strict)
@@ -409,7 +436,8 @@ async def run_full_council(user_query: str, strict: bool = False) -> Tuple[List,
     # Prepare metadata
     metadata = {
         "label_to_model": label_to_model,
-        "aggregate_rankings": aggregate_rankings
+        "aggregate_rankings": aggregate_rankings,
+        "stage1_errors": stage1_errors,
     }
 
     return stage1_results, stage2_results, stage3_result, metadata

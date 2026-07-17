@@ -1,0 +1,65 @@
+/* Collapse/expand wrapper for a deliberation stage. Header always visible;
+   body toggles. Keeps long answers from becoming one wall of text. */
+
+.collapse-stage {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  margin: 12px 0;
+  overflow: hidden;
+}
+
+.collapse-stage.open {
+  border-color: var(--env);
+}
+
+.collapse-stage-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.collapse-stage-head:hover {
+  background: var(--card-soft);
+}
+
+.collapse-stage-label {
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  flex: 0 0 auto;
+}
+
+.collapse-stage-summary {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  flex: 0 1 auto;
+}
+
+/* Always push the caret to the far right, whether or not a summary is present. */
+.collapse-stage-caret {
+  font-family: var(--mono);
+  font-size: 18px;
+  color: var(--muted);
+  flex: 0 0 auto;
+  width: 18px;
+  text-align: center;
+  margin-left: auto;
+}
+
+/* The wrapped stage sheds its own outer frame (the wrapper provides it). */
+.collapse-stage-body > .stage {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  box-shadow: none;
+}
