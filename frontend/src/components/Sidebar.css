@@ -1,49 +1,69 @@
+/* Dark slate rail — canon app pattern (236px, #26313B).
+   Dark-rail text law: ALL text white, secondary dimmed by opacity floor ~65%,
+   NEVER a grey hex on the rail. Teal (env) only on the lockup chip + active nav. */
+
 .sidebar {
-  width: 260px;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
+  width: 236px;
+  flex: 0 0 236px;
+  background: var(--sidebar);
   display: flex;
   flex-direction: column;
   height: 100vh;
+  color: var(--rail-text);
 }
 
 .sidebar-header {
-  padding: 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 20px 16px 16px;
 }
 
+/* Lockup chip — a teal (env) tile carrying the octa mark. Touchpoint #2. */
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 0 0 12px 0;
+  gap: 12px;
+  margin: 0 0 18px 0;
 }
 
-.brand-logo {
-  width: 34px;
-  height: 34px;
-  object-fit: contain;
-  border-radius: 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+.brand-lockup-chip {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: var(--radius-sm);
+  background: var(--env);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Octa mark rendered via CSS mask so it tints cleanly to white on the chip. */
+.brand-octa {
+  width: 22px;
+  height: 22px;
+  background-color: var(--rail-text);
+  -webkit-mask: url('https://io-brand-assets.vercel.app/icons/icon-primary-white.svg') no-repeat center / contain;
+  mask: url('https://io-brand-assets.vercel.app/icons/icon-primary-white.svg') no-repeat center / contain;
 }
 
 .brand-text {
   display: flex;
   flex-direction: column;
-  line-height: 1.1;
+  line-height: 1.15;
 }
 
 .brand-name {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text);
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--rail-text);
 }
 
 .brand-subtitle {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rail-text-dim);
 }
 
 .sidebar-actions {
@@ -51,96 +71,146 @@
   gap: 8px;
 }
 
-.help-btn {
-  padding: 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+/* Both rail buttons share one height + radius so they read as a pair. */
+.help-btn,
+.new-conversation-btn {
+  height: 38px;
+  padding: 0 16px;
   border-radius: var(--radius-sm);
-  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
   cursor: pointer;
-  font-size: 14px;
-  transition: background 0.2s;
-  font-weight: 500;
+  transition: background 0.18s, border-color 0.18s, filter 0.18s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.help-btn {
   flex: 0 0 auto;
+  background: transparent;
+  border: 1px solid rgba(243, 244, 239, 0.22);
+  color: var(--rail-text);
+  font-weight: 500;
 }
 
 .help-btn:hover {
-  background: var(--surface-2);
+  background: rgba(243, 244, 239, 0.08);
 }
 
 .help-btn.active {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--env);
 }
 
 .new-conversation-btn {
-  width: 100%;
-  padding: 10px;
-  background: var(--primary);
-  border: 1px solid var(--primary);
-  border-radius: var(--radius-sm);
-  color: var(--primary-contrast);
-  cursor: pointer;
-  font-size: 14px;
-  transition: background 0.2s;
+  flex: 1;
+  background: var(--env);
+  border: 1px solid var(--env);
+  color: var(--env-contrast);
   font-weight: 600;
 }
 
 .new-conversation-btn:hover {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
-  color: var(--primary-hover-contrast);
+  filter: brightness(1.08);
 }
 
+/* Nav-section label */
 .conversation-list {
   flex: 1;
   overflow-y: auto;
-  padding: 8px;
+  padding: 8px 8px 4px;
+}
+
+.conversation-list-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rail-text-dim);
+  padding: 8px 8px 6px;
 }
 
 .no-conversations {
-  padding: 16px;
-  text-align: center;
-  color: var(--muted);
-  font-size: 14px;
+  padding: 16px 8px;
+  color: var(--rail-text-dim);
+  font-size: 13px;
 }
 
 .conversation-item {
-  padding: 8px;
-  margin-bottom: 4px;
-  border-radius: 6px;
-  transition: background 0.2s;
+  margin-bottom: 2px;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s;
   width: 100%;
-  text-align: left;
   border: 0;
   background: transparent;
+  border-left: 2px solid transparent;
 }
 
 .conversation-item:hover {
-  background: var(--surface-2);
+  background: rgba(243, 244, 239, 0.06);
 }
 
+/* Active nav — teal left-marker. Touchpoint #3. */
 .conversation-item.active {
-  background: rgba(80, 129, 124, 0.10);
-  border: 1px solid rgba(80, 129, 124, 0.35);
+  background: rgba(243, 244, 239, 0.08);
+  border-left: 2px solid var(--env);
 }
 
 .conversation-main {
-  flex: 1;
+  width: 100%;
   border: 0;
   background: transparent;
-  padding: 4px;
+  padding: 9px 10px;
   text-align: left;
   cursor: pointer;
 }
 
 .conversation-title {
-  color: var(--text);
-  font-size: 14px;
-  margin-bottom: 4px;
+  color: var(--rail-text);
+  font-size: 13.5px;
+  font-weight: 500;
+  margin-bottom: 3px;
+  line-height: 1.3;
 }
 
 .conversation-meta {
-  color: var(--muted);
+  font-family: var(--mono);
+  color: var(--rail-text-dim);
+  font-size: 11px;
+}
+
+/* Rail-foot system identity block — internal tool, so version/build info,
+   Tier 04 signature demoted per the app card. All white text. */
+.sidebar-foot {
+  padding: 14px 16px;
+  border-top: 1px solid rgba(243, 244, 239, 0.12);
+}
+
+.sidebar-foot-name {
   font-size: 12px;
+  font-weight: 600;
+  color: var(--rail-text);
+}
+
+.sidebar-foot-meta {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  color: var(--rail-text-dim);
+  margin-top: 2px;
+}
+
+/* Responsive: collapse the rail to a top bar under 720px */
+@media (max-width: 720px) {
+  .sidebar {
+    width: 100%;
+    flex-basis: auto;
+    height: auto;
+    flex-direction: column;
+  }
+  .conversation-list {
+    max-height: 32vh;
+  }
 }

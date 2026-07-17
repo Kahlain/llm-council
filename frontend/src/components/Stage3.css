@@ -1,20 +1,37 @@
+/* Stage 3 — the Chair's resolution. The protagonist of the deliberation:
+   env-tinted frame, Fraunces answer, the visual weight of the screen. */
+
 .stage3 {
-  background: rgba(224, 169, 103, 0.14);
-  border-color: rgba(224, 169, 103, 0.40);
+  background: var(--env-tint);
+  border-color: var(--env);
+}
+
+.stage3-topline {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.stage3 .stage-title {
+  margin: 0;
 }
 
 .final-response {
   background: var(--surface);
-  padding: 20px;
-  border-radius: 6px;
-  border: 1px solid rgba(224, 169, 103, 0.35);
+  padding: 22px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline);
 }
 
 .chairman-label {
-  color: var(--deep-teal);
-  font-size: 12px;
-  font-family: monospace;
-  margin-bottom: 12px;
+  color: var(--env);            /* env touchpoint stays within the stage accent */
+  font-size: 11px;
+  font-family: var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 14px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -22,28 +39,34 @@
 }
 
 .final-text {
-  color: var(--text);
+  color: var(--ink);
   line-height: 1.7;
   font-size: 15px;
 }
 
-.stage3-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin: 8px 0 12px 0;
+/* Give the opening line of the Chair's answer display weight. */
+.final-text > :first-child {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--ink);
 }
 
 .copy-btn {
-  padding: 8px 10px;
-  border: 1px solid rgba(80, 129, 124, 0.30);
-  background: rgba(80, 129, 124, 0.08);
-  border-radius: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--deep-teal);
+  font-size: 12px;
+  font-family: var(--mono);
+  font-weight: 500;
+  color: var(--body);
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .copy-btn:hover {
-  background: rgba(80, 129, 124, 0.14);
+  background: var(--card-soft);
+  border-color: var(--env);
 }

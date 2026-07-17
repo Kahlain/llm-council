@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import ChatInterface from './components/ChatInterface';
 import HelpPage from './components/HelpPage';
@@ -14,6 +14,12 @@ function App() {
   const [strictMode, setStrictMode] = useState(false);
   const [deletedToast, setDeletedToast] = useState(null); // { id, title }
 
+  // Tracks the most recent conversation the user asked to view. A load response
+  // is only applied if it still matches this — so a slow fetch for an
+  // earlier-clicked conversation can never overwrite a newer selection (the
+  // fetch/render race that made the panel show the wrong or stale conversation).
+  const activeLoadId = useRef(null);
+
   // Load conversations on mount
   useEffect(() => {
     loadConversations();
@@ -23,6 +29,10 @@ function App() {
   useEffect(() => {
     if (currentConversationId) {
       loadConversation(currentConversationId);
+    } else {
+      // No selection → clear the panel (e.g. after deleting the open one).
+      activeLoadId.current = null;
+      setCurrentConversation(null);
     }
   }, [currentConversationId]);
 
@@ -36,11 +46,22 @@ function App() {
   };
 
   const loadConversation = async (id) => {
+    // Mark this as the active request and clear any stale panel content, so the
+    // user immediately sees the panel change even before the fetch resolves.
+    activeLoadId.current = id;
+    setCurrentConversation(null);
     try {
       const conv = await api.getConversation(id);
-      setCurrentConversation(conv);
+      // Only apply if the user hasn't moved on to a different conversation.
+      if (activeLoadId.current === id) {
+        setCurrentConversation(conv);
+      }
     } catch (error) {
       console.error('Failed to load conversation:', error);
+      if (activeLoadId.current === id) {
+        // Surface the failure instead of silently leaving a blank panel.
+        setCurrentConversation(null);
+      }
     }
   };
 
@@ -58,8 +79,14 @@ function App() {
   };
 
   const handleSelectConversation = (id) => {
-    setCurrentConversationId(id);
     setActiveView('chat');
+    if (id === currentConversationId) {
+      // Same id → the id-keyed effect won't re-fire, so trigger the load
+      // directly. Makes re-clicking the active conversation reload it.
+      loadConversation(id);
+    } else {
+      setCurrentConversationId(id);
+    }
   };
 
   const handleRenameConversation = async (id, title) => {
@@ -174,6 +201,7 @@ function App() {
         switch (eventType) {
           case 'stage1_start':
             setCurrentConversation((prev) => {
+              if (!prev) return prev; // user navigated away mid-stream
               const messages = [...prev.messages];
               const lastMsg = messages[messages.length - 1];
               lastMsg.loading.stage1 = true;
@@ -186,6 +214,7 @@ function App() {
 
           case 'stage1_model_complete':
             setCurrentConversation((prev) => {
+              if (!prev) return prev; // user navigated away mid-stream
               const messages = [...prev.messages];
               const lastMsg = messages[messages.length - 1];
               const existing = Array.isArray(lastMsg.stage1) ? lastMsg.stage1 : [];
@@ -199,6 +228,7 @@ function App() {
 
           case 'stage1_model_error':
             setCurrentConversation((prev) => {
+              if (!prev) return prev; // user navigated away mid-stream
               const messages = [...prev.messages];
               const lastMsg = messages[messages.length - 1];
               lastMsg.stage1_errors = {
@@ -211,6 +241,7 @@ function App() {
 
           case 'stage1_complete':
             setCurrentConversation((prev) => {
+              if (!prev) return prev; // user navigated away mid-stream
               const messages = [...prev.messages];
               const lastMsg = messages[messages.length - 1];
               lastMsg.stage1 = event.data;
@@ -222,6 +253,7 @@ function App() {
 
           case 'stage2_start':
             setCurrentConversation((prev) => {
+              if (!prev) return prev; // user navigated away mid-stream
               const messages = [...prev.messages];
               const lastMsg = messages[messages.length - 1];
               lastMsg.loading.stage2 = true;
@@ -231,6 +263,7 @@ function App() {
 
           case 'stage2_complete':
             setCurrentConversation((prev) => {
+              if (!prev) return prev; // user navigated away mid-stream
               const messages = [...prev.messages];
               const lastMsg = messages[messages.length - 1];
               lastMsg.stage2 = event.data;
@@ -242,6 +275,7 @@ function App() {
 
           case 'stage3_start':
             setCurrentConversation((prev) => {
+              if (!prev) return prev; // user navigated away mid-stream
               const messages = [...prev.messages];
               const lastMsg = messages[messages.length - 1];
               lastMsg.loading.stage3 = true;
@@ -251,6 +285,7 @@ function App() {
 
           case 'stage3_complete':
             setCurrentConversation((prev) => {
+              if (!prev) return prev; // user navigated away mid-stream
               const messages = [...prev.messages];
               const lastMsg = messages[messages.length - 1];
               lastMsg.stage3 = event.data;

@@ -13,8 +13,29 @@ export function getProviderFromModelId(modelId) {
   return modelId.split('/')[0] || 'unknown';
 }
 
+// Presentation identity for each model. This is the seam the future "board
+// member persona" layer plugs into: today it maps a model id -> a clean display
+// name (+ optional role). When personas land (human name, background), extend
+// these entries — every stage already renders via getModelShortName, so the
+// personas appear everywhere with no further wiring.
+const MODEL_IDENTITY = {
+  'openai/gpt-5.4': { name: 'GPT-5.4' },
+  'openai/gpt-5.5': { name: 'GPT-5.5' },
+  'google/gemini-3.1-pro-preview': { name: 'Gemini 3.1 Pro' },
+  'anthropic/claude-opus-4.8': { name: 'Claude Opus 4.8' },
+  'deepseek/deepseek-v4-pro': { name: 'DeepSeek V4 Pro' },
+  'x-ai/grok-4.5': { name: 'Grok 4.5' },
+};
+
+export function getModelIdentity(modelId) {
+  return (modelId && MODEL_IDENTITY[modelId]) || null;
+}
+
 export function getModelShortName(modelId) {
   if (!modelId) return '';
+  const identity = getModelIdentity(modelId);
+  if (identity?.name) return identity.name;
+  // Fallback: the raw model slug (provider stripped).
   return modelId.split('/')[1] || modelId;
 }
 

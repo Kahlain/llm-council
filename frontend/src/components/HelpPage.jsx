@@ -35,7 +35,7 @@ export default function HelpPage() {
   return (
     <div className="help-page">
       <div className="help-card">
-        <h2>Help: How Inocta LLM Council Works</h2>
+        <h2>Help: How the inocta.io LLM Council Works</h2>
         <p>
           LLM Council asks multiple AI models the same question, then has them
           review each other, and finally produces a single “best” final answer.

@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import Stage1 from './Stage1';
 import Stage2 from './Stage2';
 import Stage3 from './Stage3';
+import CollapsibleStage from './CollapsibleStage';
 import {
   buildConversationMarkdown,
   downloadMarkdown,
@@ -54,7 +55,7 @@ export default function ChatInterface({
     return (
       <div className="chat-interface">
         <div className="empty-state">
-          <h2>Welcome to Inocta LLM Council</h2>
+          <h2>Welcome to the inocta.io LLM Council</h2>
           <p>Create a new conversation to get started</p>
         </div>
       </div>
@@ -202,7 +203,7 @@ export default function ChatInterface({
                 <div className="assistant-message">
                   <div className="message-label">LLM Council</div>
 
-                  {/* Stage 1 */}
+                  {/* Stage 1 — collapsed by default (supporting detail). */}
                   {msg.loading?.stage1 && (
                     <div className="stage-loading">
                       <div className="spinner"></div>
@@ -210,14 +211,20 @@ export default function ChatInterface({
                     </div>
                   )}
                   {(msg.stage1_expected_models || msg.stage1) && (
-                    <Stage1
-                      responses={msg.stage1 || []}
-                      expectedModels={msg.stage1_expected_models || null}
-                      errorsByModel={msg.stage1_errors || null}
-                    />
+                    <CollapsibleStage
+                      label="Stage 1 · Opinions"
+                      summary={`${(msg.stage1 || []).length} member response${(msg.stage1 || []).length === 1 ? '' : 's'}`}
+                      defaultOpen={false}
+                    >
+                      <Stage1
+                        responses={msg.stage1 || []}
+                        expectedModels={msg.stage1_expected_models || null}
+                        errorsByModel={msg.stage1_errors || null}
+                      />
+                    </CollapsibleStage>
                   )}
 
-                  {/* Stage 2 */}
+                  {/* Stage 2 — collapsed by default (supporting detail). */}
                   {msg.loading?.stage2 && (
                     <div className="stage-loading">
                       <div className="spinner"></div>
@@ -225,21 +232,34 @@ export default function ChatInterface({
                     </div>
                   )}
                   {msg.stage2 && (
-                    <Stage2
-                      rankings={msg.stage2}
-                      labelToModel={msg.metadata?.label_to_model}
-                      aggregateRankings={msg.metadata?.aggregate_rankings}
-                    />
+                    <CollapsibleStage
+                      label="Stage 2 · Peer review"
+                      summary="rankings + evaluations"
+                      defaultOpen={false}
+                    >
+                      <Stage2
+                        rankings={msg.stage2}
+                        labelToModel={msg.metadata?.label_to_model}
+                        aggregateRankings={msg.metadata?.aggregate_rankings}
+                      />
+                    </CollapsibleStage>
                   )}
 
-                  {/* Stage 3 */}
+                  {/* Stage 3 — the Chair's answer, open by default (the thing to read). */}
                   {msg.loading?.stage3 && (
                     <div className="stage-loading">
                       <div className="spinner"></div>
                       <span>Stage 3: Chairman is writing the final answer...</span>
                     </div>
                   )}
-                  {msg.stage3 && <Stage3 finalResponse={msg.stage3} />}
+                  {msg.stage3 && (
+                    <CollapsibleStage
+                      label="Stage 3 · Final answer"
+                      defaultOpen={true}
+                    >
+                      <Stage3 finalResponse={msg.stage3} />
+                    </CollapsibleStage>
+                  )}
                 </div>
               )}
             </div>

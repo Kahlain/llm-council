@@ -33,7 +33,19 @@ export default function Stage3({ finalResponse }) {
 
   return (
     <div className="stage stage3">
-      <h3 className="stage-title">Stage 3: Final Council Answer</h3>
+      <div className="stage3-topline">
+        <div>
+          <div className="stage-eyebrow">Stage 3 · Resolution</div>
+          <h3 className="stage-title">The Chair's final answer</h3>
+        </div>
+        <button className="copy-btn" type="button" onClick={handleCopyMarkdown}>
+          {copyStatus === 'copied'
+            ? 'Copied'
+            : copyStatus === 'error'
+              ? 'Copy failed'
+              : 'Copy Markdown'}
+        </button>
+      </div>
       <div className="final-response">
         <div className="chairman-label">
           {getIconForModel(finalResponse.model) && (
@@ -43,16 +55,7 @@ export default function Stage3({ finalResponse }) {
               alt=""
             />
           )}
-          Chairman: {chairmanName}
-        </div>
-        <div className="stage3-actions">
-          <button className="copy-btn" type="button" onClick={handleCopyMarkdown}>
-            {copyStatus === 'copied'
-              ? 'Copied!'
-              : copyStatus === 'error'
-                ? 'Copy failed'
-                : 'Copy Markdown'}
-          </button>
+          Chair · {chairmanName}
         </div>
         <div className="final-text markdown-content">
           <ReactMarkdown>{finalResponse.response}</ReactMarkdown>

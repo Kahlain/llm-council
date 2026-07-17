@@ -1,25 +1,44 @@
+/* Shared stage shell (used by Stage1/2/3) + Stage 1 member tabs. */
+
 .stage {
-  margin: 24px 0;
-  padding: 20px;
+  margin: 20px 0;
+  padding: 22px;
   background: var(--surface);
-  border-radius: 8px;
-  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline);
   box-shadow: var(--shadow-lg);
+}
+
+.stage-eyebrow {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--env);            /* env touchpoint: eyebrow */
+  margin-bottom: 6px;
 }
 
 .stage-title {
   margin: 0 0 16px 0;
-  color: var(--text);
-  font-size: 16px;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 20px;
   font-weight: 600;
 }
 
 .stage-subtitle {
-  margin: -8px 0 12px 0;
+  margin: -8px 0 14px 0;
   color: var(--muted);
   font-size: 13px;
+  font-family: var(--mono);
 }
 
+.stage-subtitle strong {
+  color: var(--env);
+}
+
+/* Member tabs (Stage 1) — chip style, teal active marker */
 .tabs {
   display: flex;
   gap: 8px;
@@ -28,21 +47,21 @@
 }
 
 .tab {
-  padding: 8px 16px;
+  padding: 8px 14px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px 6px 0 0;
-  color: var(--muted);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  color: var(--body);
   cursor: pointer;
-  font-size: 14px;
-  transition: all 0.2s;
+  font-size: 13px;
+  transition: all 0.18s;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .tab:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -51,22 +70,15 @@
 }
 
 .tab-status {
-  margin-left: 4px;
+  margin-left: 2px;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 11px;
+  font-family: var(--mono);
 }
 
-.tab-status.pending {
-  color: var(--muted);
-}
-
-.tab-status.done {
-  color: var(--success);
-}
-
-.tab-status.error {
-  color: var(--danger);
-}
+.tab-status.pending { color: var(--muted); }
+.tab-status.done { color: var(--success); }
+.tab-status.error { color: var(--danger); }
 
 .model-icon {
   width: 16px;
@@ -74,38 +86,43 @@
   object-fit: contain;
 }
 
-.tab:hover {
-  background: var(--surface-2);
-  color: var(--text);
-  border-color: rgba(80, 129, 124, 0.45);
+.tab:hover:not(:disabled) {
+  background: var(--card-soft);
+  color: var(--ink);
 }
 
+/* env touchpoint: active nav (the selected member tab) */
 .tab.active {
-  background: var(--surface);
-  color: var(--primary);
-  border-color: var(--primary);
-  border-bottom-color: var(--surface);
+  background: var(--env-tint);
+  color: var(--ink);
+  border-color: var(--env);
   font-weight: 600;
 }
 
 .tab-content {
-  background: var(--surface);
+  background: var(--card-soft);
   padding: 16px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--hairline);
 }
 
 .model-name {
   color: var(--muted);
   font-size: 12px;
   margin-bottom: 12px;
-  font-family: monospace;
+  font-family: var(--mono);
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .response-text {
-  color: var(--text);
+  color: var(--body);
   line-height: 1.6;
+  font-size: 14px;
+}
+
+.empty-response {
+  color: var(--muted);
+  font-size: 13px;
 }
