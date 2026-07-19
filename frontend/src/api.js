@@ -148,6 +148,83 @@ export const api = {
     return response.json();
   },
 
+  // --- The AI Board API (agenda tree + deliberation) -----------------------
+
+  async getBoardPersonas() {
+    const r = await fetch(`${API_BASE}/api/board/personas`);
+    if (!r.ok) throw new Error('Failed to fetch board personas');
+    return r.json();
+  },
+
+  async listAgendas() {
+    const r = await fetch(`${API_BASE}/api/agendas`);
+    if (!r.ok) throw new Error('Failed to list agendas');
+    return r.json();
+  },
+
+  async createAgenda(title, kind = 'adhoc', owner = 'mo') {
+    const r = await fetch(`${API_BASE}/api/agendas`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, kind, owner }),
+    });
+    if (!r.ok) throw new Error('Failed to create agenda');
+    return r.json();
+  },
+
+  async getAgenda(agendaId) {
+    const r = await fetch(`${API_BASE}/api/agendas/${agendaId}`);
+    if (!r.ok) throw new Error('Failed to get agenda');
+    return r.json();
+  },
+
+  async deleteAgenda(agendaId) {
+    const r = await fetch(`${API_BASE}/api/agendas/${agendaId}`, { method: 'DELETE' });
+    if (!r.ok) throw new Error('Failed to delete agenda');
+    return r.json();
+  },
+
+  async addTopic(agendaId, title) {
+    const r = await fetch(`${API_BASE}/api/agendas/${agendaId}/topics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title }),
+    });
+    if (!r.ok) throw new Error('Failed to add topic');
+    return r.json();
+  },
+
+  async addPrompt(agendaId, topicId, text, justification = null) {
+    const r = await fetch(`${API_BASE}/api/agendas/${agendaId}/topics/${topicId}/prompts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, justification }),
+    });
+    if (!r.ok) throw new Error('Failed to add prompt');
+    return r.json();
+  },
+
+  // THE deliberation call (the UI door -- same run_board the CLI hits).
+  async runPrompt(agendaId, promptId, strict = false) {
+    const r = await fetch(`${API_BASE}/api/agendas/${agendaId}/prompts/${promptId}/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ strict }),
+    });
+    if (!r.ok) throw new Error('Failed to run the board');
+    return r.json();
+  },
+
+  async setAction(agendaId, promptId, actionTaken) {
+    const r = await fetch(`${API_BASE}/api/agendas/${agendaId}/prompts/${promptId}/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action_taken: actionTaken }),
+    });
+    if (!r.ok) throw new Error('Failed to set action');
+    return r.json();
+  },
+
   /**
    * Send a message and receive streaming updates.
    * @param {string} conversationId - The conversation ID

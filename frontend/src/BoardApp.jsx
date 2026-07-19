@@ -1,0 +1,270 @@
+import { useState, useEffect } from 'react';
+import Stage1 from './components/Stage1';
+import Stage2 from './components/Stage2';
+import Stage3 from './components/Stage3';
+import { api } from './api';
+import './App.css';
+import './BoardApp.css';
+
+/**
+ * The AI Board console.
+ *
+ * Left rail: the agenda tree (agendas -> topics -> prompts). Each agenda line is
+ * one prompt. Right panel: the selected prompt's deliberation (the reused
+ * Stage1/2/3 views) OR a "Run the board" action if it hasn't deliberated yet.
+ *
+ * This is the human door. It calls the SAME run_board the injection CLI calls
+ * (api.runPrompt -> POST .../run). One engine, two doors.
+ */
+export default function BoardApp() {
+  const [agendas, setAgendas] = useState([]);
+  const [currentAgenda, setCurrentAgenda] = useState(null); // full tree
+  const [selectedPrompt, setSelectedPrompt] = useState(null); // { topicId, prompt }
+  const [running, setRunning] = useState(false);
+  const [personas, setPersonas] = useState(null);
+  const [showRoster, setShowRoster] = useState(false);
+
+  useEffect(() => {
+    loadAgendas();
+    api.getBoardPersonas().then(setPersonas).catch(() => {});
+  }, []);
+
+  const loadAgendas = async () => {
+    try {
+      setAgendas(await api.listAgendas());
+    } catch (e) {
+      console.error('load agendas failed', e);
+    }
+  };
+
+  const openAgenda = async (id) => {
+    try {
+      const a = await api.getAgenda(id);
+      setCurrentAgenda(a);
+      setSelectedPrompt(null);
+    } catch (e) {
+      console.error('open agenda failed', e);
+    }
+  };
+
+  const refreshCurrent = async () => {
+    if (currentAgenda) {
+      const a = await api.getAgenda(currentAgenda.id);
+      setCurrentAgenda(a);
+      // keep selection fresh
+      if (selectedPrompt) {
+        for (const t of a.topics) {
+          const p = t.prompts.find((x) => x.id === selectedPrompt.prompt.id);
+          if (p) setSelectedPrompt({ topicId: t.id, prompt: p });
+        }
+      }
+    }
+  };
+
+  const handleNewAgenda = async () => {
+    const title = window.prompt('Agenda title:');
+    if (!title) return;
+    const kind = window.confirm('Monthly review? (Cancel = ad-hoc)') ? 'monthly' : 'adhoc';
+    const a = await api.createAgenda(title, kind);
+    await loadAgendas();
+    openAgenda(a.id);
+  };
+
+  const handleAddTopic = async () => {
+    if (!currentAgenda) return;
+    const title = window.prompt('Topic (e.g. "Inocta CLI"):');
+    if (!title) return;
+    await api.addTopic(currentAgenda.id, title);
+    refreshCurrent();
+  };
+
+  const handleAddPrompt = async (topicId) => {
+    const text = window.prompt('The prompt for the board:');
+    if (!text) return;
+    // The worth-it gate (3 fields).
+    const question = window.prompt('Worth-it gate 1/3 — the bounded question:');
+    if (!question) return alert('The board needs a bounded question. Cancelled.');
+    const ruledOut = window.prompt('Worth-it gate 2/3 — which cheaper rung did you rule out, and why? (canon / NotebookLM / a peer)');
+    if (!ruledOut) return alert('Rule out the cheaper rung first. Cancelled.');
+    const willDo = window.prompt('Worth-it gate 3/3 — what will you DO with the answer?');
+    if (!willDo) return alert('Name the action. Cancelled.');
+    await api.addPrompt(currentAgenda.id, topicId, text, {
+      question,
+      cheaper_rung_ruled_out: ruledOut,
+      what_ill_do: willDo,
+    });
+    refreshCurrent();
+  };
+
+  const handleRun = async () => {
+    if (!selectedPrompt || !currentAgenda) return;
+    setRunning(true);
+    try {
+      await api.runPrompt(currentAgenda.id, selectedPrompt.prompt.id);
+      await refreshCurrent();
+    } catch (e) {
+      alert('The board run failed: ' + e.message);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleAddress = async () => {
+    if (!selectedPrompt || !currentAgenda) return;
+    const action = window.prompt('What did you DO with the board\'s advice? (the addressed gate)');
+    if (!action) return;
+    await api.setAction(currentAgenda.id, selectedPrompt.prompt.id, action);
+    refreshCurrent();
+  };
+
+  const rec = selectedPrompt?.prompt?.record;
+
+  return (
+    <div className="board-app">
+      {/* Left rail — the agenda tree */}
+      <aside className="board-rail">
+        <div className="board-rail-head">
+          <div className="board-brand">Inocta AI Board</div>
+          <button className="board-roster-btn" onClick={() => setShowRoster((v) => !v)}>
+            {showRoster ? 'Hide' : 'Board'}
+          </button>
+        </div>
+
+        {showRoster && personas && (
+          <div className="board-roster">
+            {personas.members.map((m) => (
+              <div key={m.id} className="roster-member">
+                <div className="roster-name">{m.name}</div>
+                <div className="roster-lens">{m.lens}</div>
+              </div>
+            ))}
+            <div className="roster-member roster-chair">
+              <div className="roster-name">{personas.chair.name}</div>
+              <div className="roster-lens">inocta-context synthesizer</div>
+            </div>
+          </div>
+        )}
+
+        <button className="board-new" onClick={handleNewAgenda}>+ New agenda</button>
+
+        <div className="agenda-list">
+          {agendas.map((a) => (
+            <button
+              key={a.id}
+              className={`agenda-item ${currentAgenda?.id === a.id ? 'active' : ''}`}
+              onClick={() => openAgenda(a.id)}
+            >
+              <div className="agenda-title">{a.title}</div>
+              <div className="agenda-meta">
+                {a.kind} · {a.prompt_count} prompts · {a.deliberated_count} run
+              </div>
+            </button>
+          ))}
+          {agendas.length === 0 && <div className="empty-hint">No agendas yet.</div>}
+        </div>
+      </aside>
+
+      {/* Right panel */}
+      <main className="board-main">
+        {!currentAgenda && (
+          <div className="board-empty">
+            <h2>Inocta AI Board</h2>
+            <p>Six external advisors + an inocta-context chair. Open an agenda or create one, add a topic, then a prompt, then run the board.</p>
+          </div>
+        )}
+
+        {currentAgenda && (
+          <div className="board-tree-panel">
+            <div className="agenda-head">
+              <h2>{currentAgenda.title}</h2>
+              <button onClick={handleAddTopic}>+ Topic</button>
+            </div>
+
+            <div className="board-columns">
+              {/* the tree */}
+              <div className="tree-col">
+                {currentAgenda.topics.map((t) => (
+                  <div key={t.id} className="topic-block">
+                    <div className="topic-title">{t.title}</div>
+                    {t.prompts.map((p) => (
+                      <button
+                        key={p.id}
+                        className={`prompt-line ${selectedPrompt?.prompt?.id === p.id ? 'active' : ''} status-${p.status}`}
+                        onClick={() => setSelectedPrompt({ topicId: t.id, prompt: p })}
+                      >
+                        <span className="prompt-dot" />
+                        <span className="prompt-text">{p.text}</span>
+                        <span className="prompt-status">{p.status}</span>
+                      </button>
+                    ))}
+                    <button className="add-prompt" onClick={() => handleAddPrompt(t.id)}>+ prompt</button>
+                  </div>
+                ))}
+                {currentAgenda.topics.length === 0 && (
+                  <div className="empty-hint">Add a topic to start.</div>
+                )}
+              </div>
+
+              {/* the deliberation */}
+              <div className="delib-col">
+                {!selectedPrompt && <div className="empty-hint">Select a prompt to see its deliberation.</div>}
+
+                {selectedPrompt && (
+                  <div className="delib">
+                    <div className="delib-prompt">{selectedPrompt.prompt.text}</div>
+
+                    {!rec && (
+                      <div className="run-cta">
+                        <p>This prompt has not been deliberated yet.</p>
+                        <button className="run-board-btn" onClick={handleRun} disabled={running}>
+                          {running ? 'The board is convening…' : 'Run the board'}
+                        </button>
+                        {running && <p className="run-note">Six members answer, then cross-review, then the chair synthesizes. This takes a few minutes.</p>}
+                      </div>
+                    )}
+
+                    {rec && (
+                      <div className="delib-stages">
+                        <section>
+                          <h3>The Chair's brief</h3>
+                          <Stage3 finalResponse={rec.stage3} />
+                        </section>
+                        <section>
+                          <h3>The board's standing</h3>
+                          <Stage2
+                            rankings={rec.stage2}
+                            labelToModel={rec.metadata?.label_to_model}
+                            aggregateRankings={rec.metadata?.aggregate_rankings}
+                          />
+                        </section>
+                        <section>
+                          <h3>Individual opinions</h3>
+                          <Stage1
+                            responses={rec.stage1}
+                            expectedModels={rec.stage1?.map((r) => r.model)}
+                            errorsByModel={rec.metadata?.stage1_errors}
+                          />
+                        </section>
+                        <section className="addressed-section">
+                          {selectedPrompt.prompt.action_taken ? (
+                            <div className="addressed">
+                              <strong>Addressed:</strong> {selectedPrompt.prompt.action_taken}
+                            </div>
+                          ) : (
+                            <button className="address-btn" onClick={handleAddress}>
+                              Mark addressed (what did you do with this?)
+                            </button>
+                          )}
+                        </section>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

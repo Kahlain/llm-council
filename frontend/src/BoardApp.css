@@ -1,0 +1,154 @@
+/* The AI Board console — agenda-tree layout.
+   Uses the inocta canon tokens already defined in inocta.css (the re-skin).
+   Falls back to sensible values if a token is absent. */
+
+.board-app {
+  display: flex;
+  height: 100vh;
+  font-family: var(--sans, 'DM Sans', system-ui, sans-serif);
+  color: var(--ink, #1A2530);
+  background: var(--canvas, #F3F4EF);
+}
+
+/* --- left rail (dark slate, canon app pattern) --- */
+.board-rail {
+  width: 260px;
+  flex-shrink: 0;
+  background: var(--sidebar, #26313B);
+  color: var(--rail-text, #F3F4EF);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px;
+  overflow-y: auto;
+}
+.board-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.board-brand {
+  font-family: var(--display, 'Fraunces', serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+}
+.board-roster-btn, .board-new {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: rgba(255, 255, 255, 0.85);
+  border-radius: 0.88rem;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.board-new { width: 100%; margin-bottom: 14px; }
+.board-roster-btn:hover, .board-new:hover { background: rgba(255, 255, 255, 0.08); }
+
+.board-roster {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 0.88rem;
+  padding: 10px;
+  margin-bottom: 14px;
+}
+.roster-member { padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.roster-member:last-child { border-bottom: none; }
+.roster-name { font-size: 13px; font-weight: 600; color: #fff; }
+.roster-lens { font-size: 11px; color: rgba(255, 255, 255, 0.6); margin-top: 2px; }
+.roster-chair .roster-name { color: var(--structure, #50817C); }
+
+.agenda-list { display: flex; flex-direction: column; gap: 6px; }
+.agenda-item {
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.85);
+  border-radius: 0.88rem;
+  padding: 10px;
+  cursor: pointer;
+}
+.agenda-item:hover { background: rgba(255, 255, 255, 0.06); }
+.agenda-item.active { background: var(--structure, #50817C); color: #fff; }
+.agenda-title { font-size: 14px; font-weight: 500; }
+.agenda-meta { font-size: 11px; opacity: 0.7; margin-top: 3px; }
+
+.empty-hint { color: var(--muted, #5D6A70); font-size: 13px; padding: 12px; }
+
+/* --- main panel --- */
+.board-main { flex: 1; overflow-y: auto; padding: 24px 28px; }
+.board-empty h2 { font-family: var(--display, 'Fraunces', serif); font-size: 28px; }
+.board-empty p { color: var(--body, #43505B); max-width: 520px; }
+
+.agenda-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 18px;
+}
+.agenda-head h2 { font-family: var(--display, 'Fraunces', serif); font-size: 24px; margin: 0; }
+.agenda-head button {
+  background: var(--structure, #50817C); color: #fff; border: none;
+  border-radius: 0.88rem; padding: 8px 14px; cursor: pointer;
+}
+
+.board-columns { display: flex; gap: 24px; align-items: flex-start; }
+.tree-col { width: 340px; flex-shrink: 0; }
+.delib-col { flex: 1; min-width: 0; }
+
+.topic-block {
+  background: var(--cardsoft, #F7F8F4);
+  border-radius: 1.2rem;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+.topic-title { font-weight: 600; font-size: 15px; margin-bottom: 8px; }
+.prompt-line {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; text-align: left;
+  background: #fff; border: 1px solid var(--hairline, #D5BA98);
+  border-radius: 0.88rem; padding: 10px; margin-bottom: 6px; cursor: pointer;
+}
+.prompt-line.active { border-color: var(--structure, #50817C); border-width: 2px; }
+.prompt-line:hover { background: #fafbf8; }
+.prompt-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--muted, #5D6A70); flex-shrink: 0;
+}
+.prompt-line.status-deliberated .prompt-dot { background: var(--structure, #50817C); }
+.prompt-line.status-addressed .prompt-dot { background: #2e7d32; }
+.prompt-text { flex: 1; font-size: 13px; line-height: 1.35; }
+.prompt-status { font-size: 10px; color: var(--muted, #5D6A70); text-transform: uppercase; }
+.add-prompt {
+  background: transparent; border: 1px dashed var(--hairline, #D5BA98);
+  color: var(--body, #43505B); border-radius: 0.88rem;
+  padding: 6px 10px; cursor: pointer; font-size: 12px; width: 100%;
+}
+
+.delib { background: #fff; border-radius: 1.2rem; padding: 20px; }
+.delib-prompt {
+  font-size: 16px; font-weight: 500; line-height: 1.4;
+  padding-bottom: 14px; border-bottom: 1px solid var(--hairline, #D5BA98); margin-bottom: 16px;
+}
+.run-cta { text-align: center; padding: 24px; }
+.run-board-btn {
+  background: var(--structure, #50817C); color: #fff; border: none;
+  border-radius: 0.88rem; padding: 12px 28px; font-size: 15px; cursor: pointer;
+}
+.run-board-btn:disabled { opacity: 0.6; cursor: wait; }
+.run-note { color: var(--muted, #5D6A70); font-size: 13px; margin-top: 12px; }
+
+.delib-stages section { margin-bottom: 24px; }
+.delib-stages h3 {
+  font-family: var(--display, 'Fraunces', serif); font-size: 17px;
+  margin: 0 0 10px; color: var(--ink, #1A2530);
+}
+.addressed-section { border-top: 1px solid var(--hairline, #D5BA98); padding-top: 16px; }
+.addressed { color: #2e7d32; font-size: 14px; }
+.address-btn {
+  background: transparent; border: 1px solid var(--structure, #50817C);
+  color: var(--structure, #50817C); border-radius: 0.88rem;
+  padding: 8px 16px; cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .board-columns { flex-direction: column; }
+  .tree-col { width: 100%; }
+}
