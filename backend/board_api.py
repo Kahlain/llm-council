@@ -1,0 +1,158 @@
+"""
+The AI Board — FastAPI surface (the agenda-tree API + the deliberation endpoint).
+
+This exposes the board over HTTP. Both front doors use it:
+  - the human UI (React) reads the agenda tree + triggers deliberation here,
+  - the injection CLI (board_cli.py) posts prompts + runs them here.
+
+THE single engine call is POST /api/agendas/{id}/prompts/{pid}/run -> run_board.
+The UI and the CLI both hit that one route. There is no second deliberation path
+(the "same mechanic" guarantee, made structural).
+
+Mounted by main.py alongside the legacy council routes during the rebuild.
+"""
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from typing import List, Dict, Any, Optional
+
+from . import board_storage
+from .board_engine import run_board
+
+router = APIRouter(prefix="/api/agendas", tags=["board"])
+
+
+# --- request models ----------------------------------------------------------
+
+class CreateAgendaRequest(BaseModel):
+    title: str
+    owner: str = "mo"
+    kind: str = "adhoc"  # "monthly" | "adhoc"
+
+
+class RenameAgendaRequest(BaseModel):
+    title: str
+
+
+class AddTopicRequest(BaseModel):
+    title: str
+
+
+class Justification(BaseModel):
+    """The worth-it gate (AI-BOARD-MECHANIC-SPEC.md) -- the 3 fields."""
+    question: str = Field(..., min_length=1)
+    cheaper_rung_ruled_out: str = Field(..., min_length=1)
+    what_ill_do: str = Field(..., min_length=1)
+
+
+class AddPromptRequest(BaseModel):
+    text: str = Field(..., min_length=1)
+    # The worth-it gate. Optional at the API boundary so the UI can add a prompt
+    # and justify it in a second step; the CLI enforces it up front. When
+    # require_justification is true (the gate on), a missing justification 400s.
+    justification: Optional[Justification] = None
+
+
+class RunRequest(BaseModel):
+    strict: bool = False
+
+
+class ActionRequest(BaseModel):
+    action_taken: str = Field(..., min_length=1)
+
+
+# --- agenda tree -------------------------------------------------------------
+
+@router.get("")
+async def list_agendas():
+    return board_storage.list_agendas()
+
+
+@router.post("")
+async def create_agenda(req: CreateAgendaRequest):
+    if req.kind not in ("monthly", "adhoc"):
+        raise HTTPException(400, "kind must be 'monthly' or 'adhoc'")
+    return board_storage.create_agenda(req.title, owner=req.owner, kind=req.kind)
+
+
+@router.get("/{agenda_id}")
+async def get_agenda(agenda_id: str):
+    a = board_storage.get_agenda(agenda_id)
+    if a is None:
+        raise HTTPException(404, "Agenda not found")
+    return a
+
+
+@router.patch("/{agenda_id}")
+async def rename_agenda(agenda_id: str, req: RenameAgendaRequest):
+    title = (req.title or "").strip()
+    if not title:
+        raise HTTPException(400, "Title cannot be empty")
+    a = board_storage.rename_agenda(agenda_id, title)
+    if a is None:
+        raise HTTPException(404, "Agenda not found")
+    return a
+
+
+@router.delete("/{agenda_id}")
+async def delete_agenda(agenda_id: str):
+    if not board_storage.delete_agenda(agenda_id):
+        raise HTTPException(404, "Agenda not found")
+    return {"status": "deleted"}
+
+
+@router.post("/{agenda_id}/topics")
+async def add_topic(agenda_id: str, req: AddTopicRequest):
+    title = (req.title or "").strip()
+    if not title:
+        raise HTTPException(400, "Topic title cannot be empty")
+    t = board_storage.add_topic(agenda_id, title)
+    if t is None:
+        raise HTTPException(404, "Agenda not found")
+    return t
+
+
+@router.post("/{agenda_id}/topics/{topic_id}/prompts")
+async def add_prompt(agenda_id: str, topic_id: str, req: AddPromptRequest):
+    just = req.justification.model_dump() if req.justification else None
+    p = board_storage.add_prompt(agenda_id, topic_id, req.text.strip(), justification=just)
+    if p is None:
+        raise HTTPException(404, "Agenda or topic not found")
+    return p
+
+
+# --- THE deliberation endpoint (the one engine call) -------------------------
+
+@router.post("/{agenda_id}/prompts/{prompt_id}/run")
+async def run_prompt(agenda_id: str, prompt_id: str, req: RunRequest):
+    """
+    Run the full board deliberation on one prompt. THE single engine call --
+    the UI and the injection CLI both hit this. Calls run_board, attaches the
+    record to the prompt (flips status to 'deliberated'), returns the record.
+    """
+    prompt = board_storage.find_prompt(agenda_id, prompt_id)
+    if prompt is None:
+        raise HTTPException(404, "Agenda or prompt not found")
+
+    record = await run_board(prompt["text"], strict=req.strict)
+    ok = board_storage.attach_record(agenda_id, prompt_id, record)
+    if not ok:
+        raise HTTPException(500, "Failed to attach the deliberation record")
+    return record
+
+
+@router.post("/{agenda_id}/prompts/{prompt_id}/action")
+async def set_action(agenda_id: str, prompt_id: str, req: ActionRequest):
+    """The addressed gate (CESE): record what was DONE with the board's advice."""
+    ok = board_storage.set_action_taken(agenda_id, prompt_id, req.action_taken.strip())
+    if not ok:
+        raise HTTPException(404, "Agenda or prompt not found")
+    return {"status": "addressed", "action_taken": req.action_taken.strip()}
+
+
+@router.get("/{agenda_id}/prompts/{prompt_id}")
+async def get_prompt(agenda_id: str, prompt_id: str):
+    p = board_storage.find_prompt(agenda_id, prompt_id)
+    if p is None:
+        raise HTTPException(404, "Agenda or prompt not found")
+    return p

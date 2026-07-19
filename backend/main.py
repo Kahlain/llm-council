@@ -11,6 +11,8 @@ import json
 import asyncio
 
 from . import storage
+from . import personas
+from .board_api import router as board_router
 from .council import (
     run_full_council,
     generate_conversation_title,
@@ -23,7 +25,12 @@ from .council import (
 from .openrouter import query_model
 from .config import COUNCIL_MODELS, CHAIRMAN_MODEL, FOLLOWUP_CONTEXT_MAX_CHARS
 
-app = FastAPI(title="LLM Council API")
+app = FastAPI(title="Inocta AI Board API")
+
+# The AI Board agenda-tree API (agendas / topics / prompts / the run endpoint).
+# The legacy /api/conversations routes below stay during the rebuild; the UI
+# migrates to the board routes.
+app.include_router(board_router)
 
 # Enable CORS for local development.
 # Origins default to the standard local ports; override with CORS_ORIGINS
@@ -83,12 +90,29 @@ async def root():
 @app.get("/api/models")
 async def get_models():
     """
-    Return the currently configured council members and chairman.
+    Return the currently configured council models and chairman (legacy route).
     Frontend uses this for the Help page so it stays in sync with backend config.
     """
     return {
         "council_models": COUNCIL_MODELS,
         "chairman_model": CHAIRMAN_MODEL,
+    }
+
+
+@app.get("/api/board/personas")
+async def get_board_personas():
+    """
+    Return the AI Board roster -- the six members (lens + model, no system prompt
+    exposed) + the chair. The UI/Help renders this so the board is legible.
+    """
+    board = personas.get_board()
+    chair = personas.get_chair()
+    return {
+        "members": [
+            {"id": m["id"], "name": m["name"], "lens": m["lens"], "model": m["model"]}
+            for m in board
+        ],
+        "chair": {"id": chair["id"], "name": chair["name"], "model": chair["model"]},
     }
 
 
