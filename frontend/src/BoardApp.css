@@ -122,7 +122,17 @@
   padding: 6px 10px; cursor: pointer; font-size: 12px; width: 100%;
 }
 
-.delib { background: #fff; border-radius: 1.2rem; padding: 20px; }
+.delib {
+  background: #fff; border-radius: 1.2rem; padding: 20px;
+  min-width: 0;                 /* allow the flex child to shrink, not overflow */
+  overflow-wrap: anywhere;      /* long tokens/urls wrap inside the panel */
+}
+.delib-col { min-width: 0; }    /* the flex column must be shrinkable */
+.delib :where(p, li, h1, h2, h3, blockquote, pre, code) {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.delib pre { white-space: pre-wrap; }  /* code blocks wrap, no horizontal scroll */
 .delib-prompt {
   font-size: 16px; font-weight: 500; line-height: 1.4;
   padding-bottom: 14px; border-bottom: 1px solid var(--hairline, #D5BA98); margin-bottom: 16px;
