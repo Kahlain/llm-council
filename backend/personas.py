@@ -357,7 +357,7 @@ _PROVIDER_BY_PREFIX = {
     "anthropic": "anthropic",
     "google": "google",
     "x-ai": "xai",
-    "moonshotai": "moonshot",
+    "moonshotai": "kimi",   # icon is the Kimi logomark (imagery-atlas icons/llm/kimi.svg)
     "deepseek": "deepseek",
     "mistralai": "mistral",
 }
@@ -366,7 +366,7 @@ _PROVIDER_LABEL = {
     "anthropic": "Anthropic",
     "google": "Google",
     "xai": "xAI",
-    "moonshot": "Moonshot",
+    "kimi": "Kimi",
     "deepseek": "DeepSeek",
     "mistral": "Mistral",
 }
