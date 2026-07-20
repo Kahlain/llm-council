@@ -225,6 +225,15 @@ export const api = {
     return r.json();
   },
 
+  // Tier-2 logging: stage the decision as an Atlas record candidate (operator absorbs).
+  async stageToAtlas(agendaId, promptId) {
+    const r = await fetch(`${API_BASE}/api/agendas/${agendaId}/prompts/${promptId}/stage-to-atlas`, {
+      method: 'POST',
+    });
+    if (!r.ok) throw new Error('Failed to stage to Atlas');
+    return r.json();
+  },
+
   /**
    * Send a message and receive streaming updates.
    * @param {string} conversationId - The conversation ID

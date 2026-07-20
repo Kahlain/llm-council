@@ -40,6 +40,7 @@ from typing import Optional
 
 from . import board_storage
 from . import personas
+from . import atlas_staging
 from .board_engine import run_board
 
 
@@ -136,6 +137,29 @@ def cmd_address(args) -> int:
     return 0
 
 
+def cmd_stage(args) -> int:
+    """Tier-2: stage a deliberated prompt as an Atlas decision-record candidate."""
+    agenda = board_storage.get_agenda(args.agenda)
+    if agenda is None:
+        print(f"ERROR: agenda {args.agenda} not found", file=sys.stderr)
+        return 1
+    topic_title, prompt = None, None
+    for t in agenda.get("topics", []):
+        for p in t.get("prompts", []):
+            if p["id"] == args.prompt:
+                topic_title, prompt = t["title"], p
+    if prompt is None:
+        print(f"ERROR: prompt {args.prompt} not found", file=sys.stderr)
+        return 1
+    if not prompt.get("record"):
+        print("REFUSED: prompt not deliberated yet -- run it first.", file=sys.stderr)
+        return 2
+    path = atlas_staging.stage_decision_record(agenda, topic_title, prompt)
+    print(f"staged: {path}")
+    print("An operator promotes it to canonical Atlas via /atlas absorb (through the gates).")
+    return 0
+
+
 def cmd_show(args) -> int:
     if args.prompt:
         p = board_storage.find_prompt(args.agenda, args.prompt)
@@ -190,6 +214,11 @@ def build_parser() -> argparse.ArgumentParser:
     ad.add_argument("--prompt", required=True)
     ad.add_argument("--action", required=True)
     ad.set_defaults(func=cmd_address)
+
+    st = sub.add_parser("stage", help="stage a deliberated prompt as an Atlas decision record")
+    st.add_argument("--agenda", required=True)
+    st.add_argument("--prompt", required=True)
+    st.set_defaults(func=cmd_stage)
 
     sh = sub.add_parser("show", help="read an agenda or a prompt record")
     sh.add_argument("--agenda", required=True)

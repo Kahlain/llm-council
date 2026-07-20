@@ -117,6 +117,16 @@ export default function BoardApp() {
     refreshCurrent();
   };
 
+  const handleStageToAtlas = async () => {
+    if (!selectedPrompt || !currentAgenda) return;
+    try {
+      const r = await api.stageToAtlas(currentAgenda.id, selectedPrompt.prompt.id);
+      alert('Staged for Atlas:\n' + r.path + '\n\nAn operator runs /atlas absorb to promote it to canonical fleet knowledge.');
+    } catch (e) {
+      alert('Staging failed: ' + e.message);
+    }
+  };
+
   const rec = selectedPrompt?.prompt?.record;
 
   return (
@@ -255,6 +265,9 @@ export default function BoardApp() {
                               Mark addressed (what did you do with this?)
                             </button>
                           )}
+                          <button className="stage-btn" onClick={handleStageToAtlas}>
+                            Stage decision to Atlas
+                          </button>
                         </section>
                       </div>
                     )}

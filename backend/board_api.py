@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
 
 from . import board_storage
+from . import atlas_staging
 from .board_engine import run_board
 
 router = APIRouter(prefix="/api/agendas", tags=["board"])
@@ -156,3 +157,31 @@ async def get_prompt(agenda_id: str, prompt_id: str):
     if p is None:
         raise HTTPException(404, "Agenda or prompt not found")
     return p
+
+
+@router.post("/{agenda_id}/prompts/{prompt_id}/stage-to-atlas")
+async def stage_to_atlas(agenda_id: str, prompt_id: str):
+    """
+    Tier-2 logging: distill this prompt's deliberation into a STAGED Atlas
+    decision record (.md) for an operator to promote via `/atlas absorb`.
+    Does NOT auto-write the vault (the absorb gates stay operator-owned).
+    """
+    agenda = board_storage.get_agenda(agenda_id)
+    if agenda is None:
+        raise HTTPException(404, "Agenda not found")
+    # locate the prompt + its topic title
+    topic_title, prompt = None, None
+    for t in agenda.get("topics", []):
+        for p in t.get("prompts", []):
+            if p["id"] == prompt_id:
+                topic_title, prompt = t["title"], p
+                break
+    if prompt is None:
+        raise HTTPException(404, "Prompt not found")
+    if not prompt.get("record"):
+        raise HTTPException(400, "Prompt has not been deliberated yet -- nothing to stage")
+
+    path = atlas_staging.stage_decision_record(agenda, topic_title, prompt)
+    if path is None:
+        raise HTTPException(500, "Failed to stage the decision record")
+    return {"status": "staged", "path": path, "note": "Run /atlas absorb to promote to canonical Atlas."}
