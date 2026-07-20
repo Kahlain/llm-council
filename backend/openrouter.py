@@ -11,6 +11,7 @@ async def query_model(
     messages: List[Dict[str, str]],
     timeout: float = 120.0,
     max_tokens: Optional[int] = None,
+    web: bool = False,
 ) -> Dict[str, Any]:
     """
     Query a single model via OpenRouter API.
@@ -64,6 +65,12 @@ async def query_model(
         "messages": _normalize_messages_for_model(model, messages),
         "max_tokens": max_tokens if max_tokens is not None else MAX_TOKENS,
     }
+    # Web browsing (Mo: board members must be current, not reciting stale training).
+    # OpenRouter's web plugin runs a search + injects results before the model
+    # answers -- works across every model family (the portable path, vs the
+    # per-model native tool). max_results kept modest to bound cost + latency.
+    if web:
+        payload["plugins"] = [{"id": "web", "max_results": 3}]
 
     def _fail(reason: str) -> Dict[str, Any]:
         return {'content': None, 'reasoning_details': None, 'error': reason}

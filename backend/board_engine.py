@@ -90,7 +90,10 @@ async def _persona_stage1(
             else:
                 messages.append(m)
 
-        result = await query_model(member["model"], messages)
+        # web=True: members browse so their opinions are current, not stale
+        # training (Mo). Stage 1 is where facts enter; stage 2 (review) does not
+        # need fresh browsing since it judges already-provided answers.
+        result = await query_model(member["model"], messages, web=True)
         content = result.get("content")
         if content and content.strip() and not result.get("error"):
             if strict:
@@ -346,7 +349,8 @@ End with a clear, actionable read the fleet can move on."""
         messages.append({"role": "system", "content": sys_prompt})
     messages.append({"role": "user", "content": chair_task})
 
-    response = await query_model(chair["model"], messages)
+    # web=True: the chair browses so its synthesis reflects current reality (Mo).
+    response = await query_model(chair["model"], messages, web=True)
     content = response.get("content")
     if not content or not content.strip() or response.get("error"):
         reason = response.get("error") or "no content"
