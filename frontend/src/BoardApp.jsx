@@ -5,6 +5,8 @@ import Stage3 from './components/Stage3';
 import Modal from './components/Modal';
 import PromptForm from './components/PromptForm';
 import SimpleForm from './components/SimpleForm';
+import MandatePage from './pages/MandatePage';
+import MembersPage from './pages/MembersPage';
 import { api } from './api';
 import './App.css';
 import './BoardApp.css';
@@ -25,7 +27,7 @@ export default function BoardApp() {
   const [selectedPrompt, setSelectedPrompt] = useState(null); // { topicId, prompt }
   const [running, setRunning] = useState(false);
   const [personas, setPersonas] = useState(null);
-  const [showRoster, setShowRoster] = useState(false);
+  const [view, setView] = useState('console'); // 'console' | 'mandate' | 'members'
 
   // modal state (replaces window.prompt/confirm) — one active modal at a time
   const [modal, setModal] = useState(null); // 'new-agenda' | 'add-topic' | {type:'add-prompt', topicId} | 'address' | 'staged'
@@ -123,59 +125,61 @@ export default function BoardApp() {
 
   return (
     <div className="board-app">
-      {/* Left rail — the agenda tree */}
+      {/* Left rail — nav + (in console view) the agenda tree */}
       <aside className="board-rail">
         <div className="board-rail-head">
-          <div className="board-brand">Inocta AI Board</div>
-          <button className="board-roster-btn" onClick={() => setShowRoster((v) => !v)}>
-            {showRoster ? 'Hide' : 'Board'}
+          <div className="board-brand">The Advisory Board</div>
+        </div>
+
+        {/* the menu */}
+        <nav className="board-nav">
+          <button className={`nav-item ${view === 'console' ? 'active' : ''}`} onClick={() => setView('console')}>
+            Console
           </button>
-        </div>
+          <button className={`nav-item ${view === 'mandate' ? 'active' : ''}`} onClick={() => setView('mandate')}>
+            Mandate
+          </button>
+          <button className={`nav-item ${view === 'members' ? 'active' : ''}`} onClick={() => setView('members')}>
+            The Board
+          </button>
+        </nav>
 
-        {showRoster && personas && (
-          <div className="board-roster">
-            {personas.members.map((m) => (
-              <div key={m.id} className="roster-member">
-                <div className="roster-name">{m.name}</div>
-                <div className="roster-lens">{m.lens}</div>
-              </div>
-            ))}
-            <div className="roster-member roster-chair">
-              <div className="roster-name">{personas.chair.name}</div>
-              <div className="roster-lens">inocta-context synthesizer</div>
+        {/* agenda tree only in console view */}
+        {view === 'console' && (
+          <>
+            <button className="board-new" onClick={() => setModal('new-agenda')}>+ New agenda</button>
+            <div className="agenda-list">
+              {agendas.map((a) => (
+                <button
+                  key={a.id}
+                  className={`agenda-item ${currentAgenda?.id === a.id ? 'active' : ''}`}
+                  onClick={() => openAgenda(a.id)}
+                >
+                  <div className="agenda-title">{a.title}</div>
+                  <div className="agenda-meta">
+                    {a.kind} · {a.prompt_count} prompts · {a.deliberated_count} run
+                  </div>
+                </button>
+              ))}
+              {agendas.length === 0 && <div className="empty-hint">No agendas yet.</div>}
             </div>
-          </div>
+          </>
         )}
-
-        <button className="board-new" onClick={() => setModal('new-agenda')}>+ New agenda</button>
-
-        <div className="agenda-list">
-          {agendas.map((a) => (
-            <button
-              key={a.id}
-              className={`agenda-item ${currentAgenda?.id === a.id ? 'active' : ''}`}
-              onClick={() => openAgenda(a.id)}
-            >
-              <div className="agenda-title">{a.title}</div>
-              <div className="agenda-meta">
-                {a.kind} · {a.prompt_count} prompts · {a.deliberated_count} run
-              </div>
-            </button>
-          ))}
-          {agendas.length === 0 && <div className="empty-hint">No agendas yet.</div>}
-        </div>
       </aside>
 
       {/* Right panel */}
       <main className="board-main">
-        {!currentAgenda && (
+        {view === 'mandate' && <MandatePage />}
+        {view === 'members' && <MembersPage personas={personas} />}
+
+        {view === 'console' && !currentAgenda && (
           <div className="board-empty">
-            <h2>Inocta AI Board</h2>
-            <p>Six external advisors + an inocta-context chair. Open an agenda or create one, add a topic, then a prompt, then run the board.</p>
+            <h2>The Advisory Board</h2>
+            <p>Six external advisors + an inocta-context chair. Open an agenda or create one, add a topic, then a prompt, then run the board. New to the board? See the <button className="inline-link" onClick={() => setView('mandate')}>Mandate</button> or meet <button className="inline-link" onClick={() => setView('members')}>the members</button>.</p>
           </div>
         )}
 
-        {currentAgenda && (
+        {view === 'console' && currentAgenda && (
           <div className="board-tree-panel">
             <div className="agenda-head">
               <h2>{currentAgenda.title}</h2>

@@ -33,7 +33,7 @@
   font-weight: 600;
   color: #fff;
 }
-.board-roster-btn, .board-new {
+.board-new {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.25);
   color: rgba(255, 255, 255, 0.85);
@@ -41,6 +41,29 @@
   padding: 6px 10px;
   cursor: pointer;
   font-size: 13px;
+}
+
+/* the nav menu */
+.board-nav {
+  display: flex; flex-direction: column; gap: 2px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 14px;
+}
+.nav-item {
+  text-align: left; background: transparent; border: none;
+  color: rgba(255, 255, 255, 0.75);
+  border-radius: 0.88rem; padding: 9px 12px; cursor: pointer; font-size: 14px;
+}
+.nav-item:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+.nav-item.active {
+  background: rgba(255, 255, 255, 0.1); color: #fff; font-weight: 600;
+}
+
+.inline-link {
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--structure, #50817C); font-weight: 600; font-size: inherit;
+  text-decoration: underline; font-family: inherit;
 }
 .board-new { width: 100%; margin-bottom: 14px; }
 .board-roster-btn:hover, .board-new:hover { background: rgba(255, 255, 255, 0.08); }

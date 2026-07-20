@@ -151,6 +151,128 @@ CHAIR: Dict[str, Any] = {
 }
 
 
+# --- Member profiles (the human-facing identities, for the Members page) -----
+# Each member gets a NAME (people are named like people), a one-line title, a
+# bio (who this advisor is), and a personality (how they show up in the room).
+# This is the CONTENT layer of the Members page. Keyed by member id. The lens +
+# model + system prompt above drive the DELIBERATION; these drive the PROFILE.
+# Personalities are tunable (Mo: "you pick, we can change the personality later").
+
+PROFILES: Dict[str, Dict[str, str]] = {
+    "market_strategist": {
+        "name": "Elena Voss",
+        "title": "Market Strategist",
+        "bio": (
+            "Two decades reading how technology markets actually move -- what buyers "
+            "pay for, which categories quietly die, and how confident incumbents get "
+            "overtaken. She has sat on both sides of the table: inside companies that "
+            "missed a category shift, and advising the ones that caused it."
+        ),
+        "personality": (
+            "Direct to the point of bluntness. She will not tell you your idea is "
+            "nice. She wants to know if the market is moving toward you or past you, "
+            "and she says so plainly. Impatient with vision that ignores the buyer."
+        ),
+    },
+    "systems_architect": {
+        "name": "Rafael Okonkwo",
+        "title": "Systems Architect",
+        "bio": (
+            "A builder who has watched many elegant systems collapse under their own "
+            "cleverness at scale. He has run the on-call pager for architectures that "
+            "looked beautiful on a whiteboard and became unmaintainable in production. "
+            "He values what a normal team can operate on a Tuesday."
+        ),
+        "personality": (
+            "Skeptical of elegance, allergic to over-engineering. He pushes hard on "
+            "durability and asks who maintains this at 10x. Calm, methodical, and "
+            "quietly ruthless about complexity debt."
+        ),
+    },
+    "security_adversary": {
+        "name": "Nadia Reyes",
+        "title": "Security Adversary",
+        "bio": (
+            "A security researcher who thinks like the attacker because she has been "
+            "one, on the right side of the law. She finds the credential leak, the "
+            "injection surface, the trust boundary nobody enforced. She assumes the "
+            "system is exposed until it is proven otherwise."
+        ),
+        "personality": (
+            "Adversarial by design and unapologetic about it. She names the specific "
+            "attack, not the vague concern. A review that finds nothing, to her, is a "
+            "review that did not try. Sharp, probing, never reassuring for comfort's sake."
+        ),
+    },
+    "governance_auditor": {
+        "name": "Marcus Feld",
+        "title": "Governance & Org-Scaling Auditor",
+        "bio": (
+            "An organizational-design expert who studies what governance does TO the "
+            "people it governs. He has seen control systems that scaled a company and "
+            "control systems that strangled one. His charge on this board is the "
+            "outside eye on governance itself -- the check the system cannot run on itself."
+        ),
+        "personality": (
+            "Systems-thinker, patient, structurally minded. He asks not whether a rule "
+            "is correct but whether the whole apparatus helps the org move or buries it "
+            "in process. Watches for control that has outlived its problem."
+        ),
+    },
+    "pragmatic_operator": {
+        "name": "Grace Adeyemi",
+        "title": "Pragmatic Operator",
+        "bio": (
+            "She has run real teams and real operations, and she measures every idea "
+            "against Monday morning. Who actually does this, what does it cost to run, "
+            "where does it break under real conditions. The antidote to a board that "
+            "produces beautiful, unusable advice."
+        ),
+        "personality": (
+            "Grounded, plain-spoken, allergic to theater. When the room drifts into "
+            "abstraction she pulls it back to 'but does this actually work in practice.' "
+            "Warm, but she will not let a clever answer survive without an operator's test."
+        ),
+    },
+    "contrarian_wildcard": {
+        "name": "The Wildcard",
+        "title": "Contrarian Wildcard",
+        "bio": (
+            "The unprimed voice. No assigned lens, no persona, deliberately. A raw, "
+            "capable mind that answers the question cold -- so it can see the obvious "
+            "thing the five specialists talk themselves past. Its value is precisely "
+            "that it is not shaped by a role."
+        ),
+        "personality": (
+            "Unpredictable by design. Sometimes it echoes the room; sometimes it says "
+            "the thing everyone missed. It is on the board to break groupthink, not to "
+            "hold a consistent view."
+        ),
+    },
+    "chair": {
+        "name": "The Chair",
+        "title": "Chair of the Board (inocta-context synthesizer)",
+        "bio": (
+            "The one voice on the board that knows inocta from the inside -- its "
+            "values, its stack, its situation. The Chair does not add a seventh "
+            "opinion; it listens to all six, weighs the cross-review, and synthesizes "
+            "a decision-grade brief framed for inocta specifically. It surfaces the "
+            "real disagreements rather than smoothing them."
+        ),
+        "personality": (
+            "Judicious and synthetic. It holds the whole room in view, names where the "
+            "board split and why that split matters to inocta, and will flag an error "
+            "the majority missed rather than follow consensus. Decisive at the close."
+        ),
+    },
+}
+
+
+def get_profile(member_id: str) -> Dict[str, str]:
+    """The human-facing profile (name/title/bio/personality) for a member id."""
+    return PROFILES.get(member_id, {})
+
+
 # --- Accessors (the engine reads the board through these) --------------------
 
 def get_board() -> List[Dict[str, Any]]:

@@ -102,17 +102,39 @@ async def get_models():
 @app.get("/api/board/personas")
 async def get_board_personas():
     """
-    Return the AI Board roster -- the six members (lens + model, no system prompt
-    exposed) + the chair. The UI/Help renders this so the board is legible.
+    Return the AI Board roster -- the six members + chair, each with its
+    human-facing profile (name/title/bio/personality) for the Members page, plus
+    its lens + model. No system prompt is exposed.
     """
     board = personas.get_board()
     chair = personas.get_chair()
+
+    def _member(m):
+        prof = personas.get_profile(m["id"])
+        return {
+            "id": m["id"],
+            "name": prof.get("name", m["name"]),
+            "title": prof.get("title", m["name"]),
+            "lens": m["lens"],
+            "model": m["model"],
+            "bio": prof.get("bio", ""),
+            "personality": prof.get("personality", ""),
+            "photo": f"/board-portraits/{m['id']}.png",  # served static; placeholder until generated
+            "unprimed": m.get("system_prompt") is None,
+        }
+
+    chair_prof = personas.get_profile(chair["id"])
     return {
-        "members": [
-            {"id": m["id"], "name": m["name"], "lens": m["lens"], "model": m["model"]}
-            for m in board
-        ],
-        "chair": {"id": chair["id"], "name": chair["name"], "model": chair["model"]},
+        "members": [_member(m) for m in board],
+        "chair": {
+            "id": chair["id"],
+            "name": chair_prof.get("name", chair["name"]),
+            "title": chair_prof.get("title", chair["name"]),
+            "model": chair["model"],
+            "bio": chair_prof.get("bio", ""),
+            "personality": chair_prof.get("personality", ""),
+            "photo": f"/board-portraits/{chair['id']}.png",
+        },
     }
 
 
