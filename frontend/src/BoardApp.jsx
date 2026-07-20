@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react';
 import Stage1 from './components/Stage1';
 import Stage2 from './components/Stage2';
 import Stage3 from './components/Stage3';
+import Modal from './components/Modal';
+import PromptForm from './components/PromptForm';
+import SimpleForm from './components/SimpleForm';
 import { api } from './api';
 import './App.css';
 import './BoardApp.css';
@@ -23,6 +26,10 @@ export default function BoardApp() {
   const [running, setRunning] = useState(false);
   const [personas, setPersonas] = useState(null);
   const [showRoster, setShowRoster] = useState(false);
+
+  // modal state (replaces window.prompt/confirm) — one active modal at a time
+  const [modal, setModal] = useState(null); // 'new-agenda' | 'add-topic' | {type:'add-prompt', topicId} | 'address' | 'staged'
+  const [stagedPath, setStagedPath] = useState('');
 
   useEffect(() => {
     loadAgendas();
@@ -61,38 +68,30 @@ export default function BoardApp() {
     }
   };
 
-  const handleNewAgenda = async () => {
-    const title = window.prompt('Agenda title:');
-    if (!title) return;
-    const kind = window.confirm('Monthly review? (Cancel = ad-hoc)') ? 'monthly' : 'adhoc';
-    const a = await api.createAgenda(title, kind);
+  // --- modal submit callbacks (the forms call these) ---
+
+  const submitNewAgenda = async ({ value, kind }) => {
+    const a = await api.createAgenda(value, kind);
     await loadAgendas();
     openAgenda(a.id);
   };
 
-  const handleAddTopic = async () => {
+  const submitAddTopic = async (title) => {
     if (!currentAgenda) return;
-    const title = window.prompt('Topic (e.g. "Inocta CLI"):');
-    if (!title) return;
     await api.addTopic(currentAgenda.id, title);
     refreshCurrent();
   };
 
-  const handleAddPrompt = async (topicId) => {
-    const text = window.prompt('The prompt for the board:');
-    if (!text) return;
-    // The worth-it gate (3 fields).
-    const question = window.prompt('Worth-it gate 1/3 — the bounded question:');
-    if (!question) return alert('The board needs a bounded question. Cancelled.');
-    const ruledOut = window.prompt('Worth-it gate 2/3 — which cheaper rung did you rule out, and why? (canon / NotebookLM / a peer)');
-    if (!ruledOut) return alert('Rule out the cheaper rung first. Cancelled.');
-    const willDo = window.prompt('Worth-it gate 3/3 — what will you DO with the answer?');
-    if (!willDo) return alert('Name the action. Cancelled.');
-    await api.addPrompt(currentAgenda.id, topicId, text, {
-      question,
-      cheaper_rung_ruled_out: ruledOut,
-      what_ill_do: willDo,
-    });
+  const submitAddPrompt = async ({ text, justification }) => {
+    const topicId = modal?.topicId;
+    if (!currentAgenda || !topicId) return;
+    await api.addPrompt(currentAgenda.id, topicId, text, justification);
+    refreshCurrent();
+  };
+
+  const submitAddress = async (action) => {
+    if (!selectedPrompt || !currentAgenda) return;
+    await api.setAction(currentAgenda.id, selectedPrompt.prompt.id, action);
     refreshCurrent();
   };
 
@@ -109,19 +108,12 @@ export default function BoardApp() {
     }
   };
 
-  const handleAddress = async () => {
-    if (!selectedPrompt || !currentAgenda) return;
-    const action = window.prompt('What did you DO with the board\'s advice? (the addressed gate)');
-    if (!action) return;
-    await api.setAction(currentAgenda.id, selectedPrompt.prompt.id, action);
-    refreshCurrent();
-  };
-
   const handleStageToAtlas = async () => {
     if (!selectedPrompt || !currentAgenda) return;
     try {
       const r = await api.stageToAtlas(currentAgenda.id, selectedPrompt.prompt.id);
-      alert('Staged for Atlas:\n' + r.path + '\n\nAn operator runs /atlas absorb to promote it to canonical fleet knowledge.');
+      setStagedPath(r.path);
+      setModal('staged');
     } catch (e) {
       alert('Staging failed: ' + e.message);
     }
@@ -155,7 +147,7 @@ export default function BoardApp() {
           </div>
         )}
 
-        <button className="board-new" onClick={handleNewAgenda}>+ New agenda</button>
+        <button className="board-new" onClick={() => setModal('new-agenda')}>+ New agenda</button>
 
         <div className="agenda-list">
           {agendas.map((a) => (
@@ -187,7 +179,7 @@ export default function BoardApp() {
           <div className="board-tree-panel">
             <div className="agenda-head">
               <h2>{currentAgenda.title}</h2>
-              <button onClick={handleAddTopic}>+ Topic</button>
+              <button onClick={() => setModal('add-topic')}>+ Topic</button>
             </div>
 
             <div className="board-columns">
@@ -207,7 +199,7 @@ export default function BoardApp() {
                         <span className="prompt-status">{p.status}</span>
                       </button>
                     ))}
-                    <button className="add-prompt" onClick={() => handleAddPrompt(t.id)}>+ prompt</button>
+                    <button className="add-prompt" onClick={() => setModal({ type: 'add-prompt', topicId: t.id })}>+ prompt</button>
                   </div>
                 ))}
                 {currentAgenda.topics.length === 0 && (
@@ -261,7 +253,7 @@ export default function BoardApp() {
                               <strong>Addressed:</strong> {selectedPrompt.prompt.action_taken}
                             </div>
                           ) : (
-                            <button className="address-btn" onClick={handleAddress}>
+                            <button className="address-btn" onClick={() => setModal('address')}>
                               Mark addressed (what did you do with this?)
                             </button>
                           )}
@@ -278,6 +270,66 @@ export default function BoardApp() {
           </div>
         )}
       </main>
+
+      {/* --- modals (proper forms, not native popups) --- */}
+      {modal === 'new-agenda' && (
+        <SimpleForm
+          title="New agenda"
+          label="Agenda title"
+          hint="e.g. a monthly review, or a one-off question"
+          placeholder="July 2026 review"
+          kindSelector
+          submitLabel="Create agenda"
+          onSubmit={submitNewAgenda}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal === 'add-topic' && (
+        <SimpleForm
+          title="New topic"
+          label="Topic"
+          hint='e.g. "Inocta CLI", "brain architecture"'
+          placeholder="Inocta CLI"
+          submitLabel="Add topic"
+          onSubmit={submitAddTopic}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal?.type === 'add-prompt' && (
+        <PromptForm
+          onSubmit={submitAddPrompt}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal === 'address' && (
+        <SimpleForm
+          title="Mark addressed"
+          label="What did you do with the board's advice?"
+          hint="the addressed gate — advice that isn't acted on is waste"
+          placeholder="e.g. Committed to the CLI-first roadmap; filed follow-up tickets to Max and Adrien."
+          multiline
+          submitLabel="Mark addressed"
+          onSubmit={submitAddress}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal === 'staged' && (
+        <Modal title="Staged for Atlas" onClose={() => setModal(null)}>
+          <p style={{ color: 'var(--body, #43505B)', fontSize: 14, lineHeight: 1.5 }}>
+            The decision record was staged as a candidate:
+          </p>
+          <pre style={{
+            background: 'var(--cardsoft, #F7F8F4)', padding: 12, borderRadius: '0.88rem',
+            fontSize: 12, overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all',
+          }}>{stagedPath}</pre>
+          <p style={{ color: 'var(--muted, #5D6A70)', fontSize: 13 }}>
+            An operator runs <code>/atlas absorb</code> to promote it to canonical fleet knowledge (through the gates, not around them).
+          </p>
+          <div className="modal-actions">
+            <button className="btn-primary" onClick={() => setModal(null)}>Got it</button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
