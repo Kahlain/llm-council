@@ -1,101 +1,101 @@
-# LLM Council
+# Inocta AI Board
 
-![llmcouncil](header.jpg)
+**The fleet's third org line — an external advisory board of AI experts.** Bring a bounded question, six diverse frontier models each answer through a distinct expert lens, they anonymously cross-review each other's takes, and an inocta-context chair synthesizes a decision-grade brief. A wisdom console built to the fleet's needs.
 
-The idea of this repo is that instead of asking a question to your favorite LLM provider (e.g. OpenAI GPT 5.1, Google Gemini 3.0 Pro, Anthropic Claude Sonnet 4.5, xAI Grok 4, eg.c), you can group them into your "LLM Council". This repo is a simple, local web app that essentially looks like ChatGPT except it uses OpenRouter to send your query to multiple LLMs, it then asks them to review and rank each other's work, and finally a Chairman LLM produces the final response.
+Built on Karpathy's LLM Council 3-stage deliberation mechanism (the technique it proved), rebuilt for the fleet: personas instead of raw models, an agenda-tree UI, a programmatic injection door, and durable decision logging.
 
-In a bit more detail, here is what happens when you submit a query:
+## What it is (the org context)
 
-1. **Stage 1: First opinions**. The user query is given to all LLMs individually, and the responses are collected. The individual responses are shown in a "tab view", so that the user can inspect them all one by one.
-2. **Stage 2: Review**. Each individual LLM is given the responses of the other LLMs. Under the hood, the LLM identities are anonymized so that the LLM can't play favorites when judging their outputs. The LLM is asked to rank them in accuracy and insight.
-3. **Stage 3: Final response**. The designated Chairman of the LLM Council takes all of the model's responses and compiles them into a single final answer that is presented to the user.
+The Board is the third line alongside the Cross-functional Experts (breadth) and Specialists (depth). It is **external by definition** — not seated, not on the accountability chart, not Trust-Scored. You bring it a specific question; it answers from wisdom and an outside lens; you take it and move. See `karine-staff/deliverables/ai-board/` for the structural analysis, mechanic spec, and persona definitions.
 
-## Vibe Code Alert
+## The board (6 members + chair)
 
-This project was 99% vibe coded as a fun Saturday hack because I wanted to explore and evaluate a number of LLMs side by side in the process of [reading books together with LLMs](https://x.com/karpathy/status/1990577951671509438). It's nice and useful to see multiple responses side by side, and also the cross-opinions of all LLMs on each other's outputs. I'm not going to support it in any way, it's provided here as is for other people's inspiration and I don't intend to improve it. Code is ephemeral now and libraries are over, ask your LLM to change it in whatever way you like.
+| Member | Lens |
+|---|---|
+| Market Strategist | are we ahead or behind the industry |
+| Systems Architect | is this built right, does it scale, what breaks |
+| Security Adversary | where is the exposure, how does this get breached |
+| Governance & Org-Scaling Auditor | does the control system hold (the outside eye on governance) |
+| Pragmatic Operator | does this actually work in practice, on Monday |
+| Contrarian Wildcard | the raw, unprimed voice (no persona by design) |
+| **Chair** | inocta-context synthesizer (frames "what this means for us") |
 
-## Setup
+Persona definitions + model assignment: `backend/personas.py`. Models are family-diverse (the cross-review depends on it) and reconciled against the live OpenRouter list by Max (CTO).
 
-### 1. Install Dependencies
+## Two doors, one engine
 
-The project uses [uv](https://docs.astral.sh/uv/) for project management.
+The board is callable two ways, both hitting the same `run_board` engine:
 
-**Backend:**
+- **The UI** (human) — open an agenda, add topics + prompts, hit "Run the board."
+- **The injection CLI** (any agent, headless) — `board-cli run` without opening the app.
+
+The "same mechanic" guarantee is structural: there is one engine path (`board_engine.run_board`); both doors produce the same record and log the same way.
+
+## The gates (the discipline)
+
+- **Worth-it gate** (before a prompt): the board is the TOP of the escalation ladder (canon → NotebookLM → a peer → the board). A prompt requires a 3-field justification (bounded question / cheaper rung ruled out / what you'll do). The CLI refuses a prompt without it.
+- **Addressed gate** (after): a decision isn't "done" until you record what you did with it.
+
+## Durable log (two tiers)
+
+- **Tier 1** — the full deliberation lives in the agenda store (`data/agendas/`), powers the UI, never lost.
+- **Tier 2** — a distilled decision record is *staged* (`data/atlas-staging/`) for an operator to promote to canonical Atlas via `/atlas absorb`. The board does NOT auto-write Atlas (the absorb gates stay operator-owned).
+
+## Architecture
+
+```
+backend/
+  personas.py       the 6 members + chair (the CONTENT)
+  board_engine.py   run_board -- the 3-stage deliberation (THE engine)
+  board_storage.py  agenda -> topic -> prompt -> record (the tree)
+  board_api.py      the FastAPI routes (agenda tree + the run endpoint)
+  board_cli.py      the injection door (headless agent access)
+  atlas_staging.py  Tier-2 decision-record staging
+  openrouter.py     the model client (reused)
+  council.py        the original 3-stage logic (reused by board_engine)
+frontend/src/
+  BoardApp.jsx      the agenda-tree console
+  components/       Stage1/2/3 views (reused per prompt)
+```
+
+## Setup + run (local)
+
 ```bash
+# backend deps
 uv sync
+# frontend deps
+cd frontend && npm install && cd ..
+# API key
+echo "OPENROUTER_API_KEY=sk-or-v1-..." > .env
 ```
 
-**Frontend:**
+Run:
 ```bash
-cd frontend
-npm install
-cd ..
-```
-
-### Node.js requirement (important)
-
-The frontend uses Vite. **Vite requires Node.js 20.19+ (or Node 22.12+).**
-
-If you use `nvm`, the included `./start.sh` script will automatically switch to a compatible Node version when starting the frontend.
-
-### 2. Configure API Key
-
-Create a `.env` file in the project root:
-
-```bash
-OPENROUTER_API_KEY=sk-or-v1-...
-```
-
-Get your API key at [openrouter.ai](https://openrouter.ai/). Make sure to purchase the credits you need, or sign up for automatic top up.
-
-### 3. Configure Models (Optional)
-
-Edit `backend/config.py` to customize the council:
-
-```python
-COUNCIL_MODELS = [
-    "openai/gpt-5.1",
-    "google/gemini-3-pro-preview",
-    "anthropic/claude-sonnet-4.5",
-    "x-ai/grok-4",
-]
-
-CHAIRMAN_MODEL = "google/gemini-3-pro-preview"
-```
-
-## Running the Application
-
-**Option 1: Use the start script**
-```bash
-./start.sh
-```
-
-**Option 2: Run manually**
-
-Terminal 1 (Backend):
-```bash
+# backend on :8001
 uv run python -m backend.main
+# frontend on :5173
+cd frontend && npm run dev
 ```
 
-Terminal 2 (Frontend):
+CLI (headless):
 ```bash
-cd frontend
-npm run dev
+uv run python -m backend.board_cli personas
+uv run python -m backend.board_cli new-agenda --title "Monthly Review" --kind monthly
+uv run python -m backend.board_cli add-topic --agenda <id> --title "Inocta CLI"
+uv run python -m backend.board_cli add-prompt --agenda <id> --topic <id> --text "..." \
+  --question "..." --ruled-out "..." --will-do "..."
+uv run python -m backend.board_cli run --agenda <id> --prompt <id>
+uv run python -m backend.board_cli stage --agenda <id> --prompt <id>
 ```
 
-Then open http://localhost:5173 in your browser.
+## Status + deploy
 
-## UX Features
+**Local-only as built.** See `SECURITY-READINESS.md` — the run endpoint spends real OpenRouter credits and has no auth or rate limiting, so public deploy is BLOCKED pending auth + rate-limit + the Case A deploy gate (Mo's per-case gate + Adrien's deploy-security audit). Do not expose publicly until that lands.
 
-- **Rename & delete conversations**: Use the quick buttons in the left sidebar, or use the Rename/Delete controls at the top of the chat panel.
-- **Copy Chairman output as Markdown**: In Stage 3, click **Copy Markdown** to copy the Chairman response (final answer + note).
-- **Help page**: Click **Help** in the sidebar to learn how the 3-stage council flow works.
-- **Clean mode**: Toggle **Clean** in the chat toolbar to remove links/citations and enforce cleaner formatting.
-- **Export**: Use **Export** to download the whole conversation as **Markdown (.md)** or **JSON (.json)**.
+## Cost note
 
-## Tech Stack
+Each board run = 6 members answering + 6 cross-reviews + 1 chair synthesis = ~13 model calls. A real convene is a real OpenRouter charge. The worth-it gate exists to keep every convene justified.
 
-- **Backend:** FastAPI (Python 3.10+), async httpx, OpenRouter API
-- **Frontend:** React + Vite, react-markdown for rendering
-- **Storage:** JSON files in `data/conversations/`
-- **Package Management:** uv for Python, npm for JavaScript
+## Lineage
+
+Karpathy's `llm-council` (the 3-stage technique) → forked into inocta, re-skinned, model IDs bumped → rebuilt as the AI Board (s120-s121, 2026-07). Karine owns it A-Z; Max + Adrien consult on models + deploy. Design docs: `karine-staff/deliverables/ai-board/` + `karine-staff/plans/cheeky-squishing-bunny.md`.

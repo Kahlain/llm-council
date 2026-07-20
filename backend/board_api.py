@@ -22,35 +22,41 @@ from .board_engine import run_board
 
 router = APIRouter(prefix="/api/agendas", tags=["board"])
 
+# Input caps (security-checklist: bound every user input at the boundary). The
+# run endpoint spends real OpenRouter credits per prompt, so an unbounded prompt
+# is an unbounded cost -- these caps are the cost floor, not just hygiene.
+MAX_PROMPT_CHARS = 8000
+MAX_FIELD_CHARS = 2000
+MAX_TITLE_CHARS = 200
+
 
 # --- request models ----------------------------------------------------------
 
 class CreateAgendaRequest(BaseModel):
-    title: str
-    owner: str = "mo"
+    title: str = Field(..., min_length=1, max_length=200)
+    owner: str = Field("mo", max_length=64)
     kind: str = "adhoc"  # "monthly" | "adhoc"
 
 
 class RenameAgendaRequest(BaseModel):
-    title: str
+    title: str = Field(..., min_length=1, max_length=200)
 
 
 class AddTopicRequest(BaseModel):
-    title: str
+    title: str = Field(..., min_length=1, max_length=200)
 
 
 class Justification(BaseModel):
     """The worth-it gate (AI-BOARD-MECHANIC-SPEC.md) -- the 3 fields."""
-    question: str = Field(..., min_length=1)
-    cheaper_rung_ruled_out: str = Field(..., min_length=1)
-    what_ill_do: str = Field(..., min_length=1)
+    question: str = Field(..., min_length=1, max_length=MAX_FIELD_CHARS)
+    cheaper_rung_ruled_out: str = Field(..., min_length=1, max_length=MAX_FIELD_CHARS)
+    what_ill_do: str = Field(..., min_length=1, max_length=MAX_FIELD_CHARS)
 
 
 class AddPromptRequest(BaseModel):
-    text: str = Field(..., min_length=1)
+    text: str = Field(..., min_length=1, max_length=MAX_PROMPT_CHARS)
     # The worth-it gate. Optional at the API boundary so the UI can add a prompt
-    # and justify it in a second step; the CLI enforces it up front. When
-    # require_justification is true (the gate on), a missing justification 400s.
+    # and justify it in a second step; the CLI enforces it up front.
     justification: Optional[Justification] = None
 
 
@@ -59,7 +65,7 @@ class RunRequest(BaseModel):
 
 
 class ActionRequest(BaseModel):
-    action_taken: str = Field(..., min_length=1)
+    action_taken: str = Field(..., min_length=1, max_length=MAX_FIELD_CHARS)
 
 
 # --- agenda tree -------------------------------------------------------------
