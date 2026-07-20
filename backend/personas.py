@@ -347,6 +347,42 @@ def get_profile(member_id: str) -> Dict[str, str]:
     return PROFILES.get(member_id, {})
 
 
+# --- Model -> provider (for the LLM icon in the UI) --------------------------
+# Maps an OpenRouter model id's vendor prefix to the provider slug whose icon
+# lives at frontend/public/model-icons/<slug>.svg (copied from the imagery-atlas
+# icons/llm set; kimi/moonshot added there too). A visual cue of which LLM powers
+# each seat.
+_PROVIDER_BY_PREFIX = {
+    "openai": "openai",
+    "anthropic": "anthropic",
+    "google": "google",
+    "x-ai": "xai",
+    "moonshotai": "moonshot",
+    "deepseek": "deepseek",
+    "mistralai": "mistral",
+}
+_PROVIDER_LABEL = {
+    "openai": "OpenAI",
+    "anthropic": "Anthropic",
+    "google": "Google",
+    "xai": "xAI",
+    "moonshot": "Moonshot",
+    "deepseek": "DeepSeek",
+    "mistral": "Mistral",
+}
+
+
+def provider_for_model(model_id: str) -> Dict[str, str]:
+    """Given an OpenRouter model id, return {provider, label, icon} for the UI."""
+    prefix = (model_id or "").split("/", 1)[0]
+    slug = _PROVIDER_BY_PREFIX.get(prefix, prefix or "unknown")
+    return {
+        "provider": slug,
+        "label": _PROVIDER_LABEL.get(slug, slug.title()),
+        "icon": f"/model-icons/{slug}.svg",
+    }
+
+
 # --- Accessors (the engine reads the board through these) --------------------
 
 def get_board() -> List[Dict[str, Any]]:

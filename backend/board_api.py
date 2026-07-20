@@ -18,7 +18,7 @@ from typing import List, Dict, Any, Optional
 
 from . import board_storage
 from . import atlas_staging
-from .board_engine import run_board
+from .board_engine import run_board, summarize_ruling, summarize_agenda
 
 router = APIRouter(prefix="/api/agendas", tags=["board"])
 
@@ -163,6 +163,42 @@ async def get_prompt(agenda_id: str, prompt_id: str):
     if p is None:
         raise HTTPException(404, "Agenda or prompt not found")
     return p
+
+
+@router.post("/{agenda_id}/prompts/{prompt_id}/summarize")
+async def summarize_prompt(agenda_id: str, prompt_id: str):
+    """Generate the per-ruling executive summary (cheap prompt, on-demand)."""
+    prompt = board_storage.find_prompt(agenda_id, prompt_id)
+    if prompt is None:
+        raise HTTPException(404, "Agenda or prompt not found")
+    if not prompt.get("record"):
+        raise HTTPException(400, "Prompt has not been deliberated yet -- nothing to summarize")
+    summary = await summarize_ruling(prompt["text"], prompt["record"])
+    board_storage.set_prompt_summary(agenda_id, prompt_id, summary)
+    return {"summary": summary}
+
+
+@router.post("/{agenda_id}/summarize")
+async def summarize_whole_agenda(agenda_id: str):
+    """Generate the agenda-wide executive summary -- reads all deliberated rulings."""
+    agenda = board_storage.get_agenda(agenda_id)
+    if agenda is None:
+        raise HTTPException(404, "Agenda not found")
+    rulings = []
+    for t in agenda.get("topics", []):
+        for p in t.get("prompts", []):
+            rec = p.get("record")
+            if rec:
+                rulings.append({
+                    "topic": t["title"],
+                    "question": p["text"],
+                    "chair_brief": (rec.get("stage3") or {}).get("response", ""),
+                })
+    if not rulings:
+        raise HTTPException(400, "No deliberated rulings in this agenda yet")
+    summary = await summarize_agenda(agenda.get("title", ""), rulings)
+    board_storage.set_agenda_summary(agenda_id, summary)
+    return {"summary": summary, "ruling_count": len(rulings)}
 
 
 @router.post("/{agenda_id}/prompts/{prompt_id}/stage-to-atlas")

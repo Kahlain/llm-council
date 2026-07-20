@@ -364,3 +364,73 @@ End with a clear, actionable read the fleet can move on."""
         "model": chair["name"],
         "response": sanitize_strict_output(content) if strict else content,
     }
+
+
+# --- Executive summaries (cheap prompt, on-demand) ---------------------------
+# A separate lightweight model call condenses a ruling (or a whole agenda) into an
+# executive summary -- for efficiency, not the heavy chair. Runs on demand (a UI
+# button), so it never spends unless asked.
+
+SUMMARY_MODEL = "google/gemini-3.5-flash"  # cheap + fast; summarization, not reasoning
+
+
+async def summarize_ruling(prompt_text: str, record: Dict[str, Any]) -> str:
+    """
+    Condense one deliberated ruling into a tight executive summary (the accordion's
+    top card). Reads the chair's brief + the standing; returns 3-5 sentences a
+    reader can scan before deciding whether to open the full ruling.
+    """
+    chair_brief = (record.get("stage3") or {}).get("response", "").strip()
+    agg = record.get("metadata", {}).get("aggregate_rankings", []) or []
+    standing = "; ".join(f"{a.get('model')} (avg {a.get('average_rank')})" for a in agg[:3])
+
+    task = (
+        "Write a tight executive summary of this advisory-board ruling. 3-5 "
+        "sentences, plain and scannable. State the board's bottom-line "
+        "recommendation, the key reason, and any major split. No preamble, no "
+        "'this ruling'. Just the substance a busy operator needs before deciding "
+        "whether to read the full brief.\n\n"
+        f"QUESTION:\n{prompt_text}\n\n"
+        f"CHAIR'S BRIEF:\n{chair_brief}\n\n"
+        f"TOP OF THE STANDING: {standing}"
+    )
+    resp = await query_model(SUMMARY_MODEL, [{"role": "user", "content": task}], max_tokens=500)
+    content = resp.get("content")
+    if not content or not content.strip() or resp.get("error"):
+        return f"(summary unavailable: {resp.get('error') or 'no content'})"
+    return sanitize_strict_output(content).strip()
+
+
+async def summarize_agenda(agenda_title: str, rulings: List[Dict[str, Any]]) -> str:
+    """
+    Read all deliberated rulings in an agenda and build an agenda-wide executive
+    summary: one brief for the whole agenda + a line per point. `rulings` is a
+    list of {topic, question, chair_brief} for each deliberated prompt.
+    """
+    if not rulings:
+        return "(no deliberated rulings in this agenda yet)"
+
+    points = []
+    for i, r in enumerate(rulings, 1):
+        brief = (r.get("chair_brief") or "").strip()
+        # clip each brief so the summary prompt stays cheap
+        clipped = brief[:1200] + ("…" if len(brief) > 1200 else "")
+        points.append(f"POINT {i} [{r.get('topic','')}]: {r.get('question','')}\nBoard's read: {clipped}")
+    body = "\n\n".join(points)
+
+    task = (
+        f"Below are the {len(rulings)} rulings from an advisory-board agenda titled "
+        f"'{agenda_title}'. Write an executive summary of the WHOLE agenda for a "
+        "busy operator:\n"
+        "1. Open with a 2-3 sentence overview: what the agenda covered and the "
+        "board's overall through-line.\n"
+        "2. Then one tight bullet per point: the point + the board's bottom-line "
+        "call on it.\n"
+        "Plain, scannable, no filler.\n\n"
+        f"{body}"
+    )
+    resp = await query_model(SUMMARY_MODEL, [{"role": "user", "content": task}], max_tokens=1500)
+    content = resp.get("content")
+    if not content or not content.strip() or resp.get("error"):
+        return f"(agenda summary unavailable: {resp.get('error') or 'no content'})"
+    return sanitize_strict_output(content).strip()

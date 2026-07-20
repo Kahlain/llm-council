@@ -230,6 +230,29 @@ def set_action_taken(agenda_id: str, prompt_id: str, action_taken: str) -> bool:
     return True
 
 
+def set_prompt_summary(agenda_id: str, prompt_id: str, summary: str) -> bool:
+    """Store the per-ruling executive summary (the accordion's top card)."""
+    a = get_agenda(agenda_id)
+    if a is None:
+        return False
+    p = _find_prompt(a, prompt_id)
+    if p is None:
+        return False
+    p["summary"] = summary
+    save_agenda(a)
+    return True
+
+
+def set_agenda_summary(agenda_id: str, summary: str) -> bool:
+    """Store the agenda-wide executive summary (reads all rulings)."""
+    a = get_agenda(agenda_id)
+    if a is None:
+        return False
+    a["summary"] = summary
+    save_agenda(a)
+    return True
+
+
 # --- lookups (the tree is small; linear scan is fine) ------------------------
 
 def _find_topic(agenda: Dict[str, Any], topic_id: str) -> Optional[Dict[str, Any]]:

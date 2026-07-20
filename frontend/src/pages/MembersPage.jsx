@@ -31,9 +31,16 @@ function Portrait({ member }) {
 }
 
 function MemberCard({ member, isChair = false }) {
+  const prov = member.provider;
   return (
     <div className={`member-card ${isChair ? 'member-card-chair' : ''}`}>
       <Portrait member={member} />
+      {/* LLM provider badge — the visual cue of which model powers this seat */}
+      {prov?.icon && (
+        <div className="member-llm-badge" title={`Runs on ${prov.label}`}>
+          <img src={prov.icon} alt={prov.label} onError={(e) => { e.target.style.display = 'none'; }} />
+        </div>
+      )}
       <div className="member-body">
         <div className="member-name">{member.name}</div>
         <div className="member-title">{member.title || member.lens}</div>
@@ -44,7 +51,10 @@ function MemberCard({ member, isChair = false }) {
             <span className="member-label">Personality</span> {member.personality}
           </p>
         )}
-        <div className="member-model">Runs on {member.model}</div>
+        <div className="member-model">
+          {prov?.icon && <img className="model-inline-icon" src={prov.icon} alt="" onError={(e) => { e.target.style.display = 'none'; }} />}
+          Runs on {prov?.label ? `${prov.label} · ` : ''}{member.model}
+        </div>
       </div>
     </div>
   );

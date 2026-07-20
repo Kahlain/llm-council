@@ -173,6 +173,55 @@
   font-family: var(--display, 'Fraunces', serif); font-size: 17px;
   margin: 0 0 10px; color: var(--ink, #1A2530);
 }
+
+/* ruling toolbar (copy JSON / stage) */
+.ruling-toolbar { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 14px; }
+.tool-chip {
+  background: transparent; border: 1px solid var(--hairline, #D5BA98);
+  color: var(--body, #43505B); border-radius: 0.88rem;
+  padding: 6px 14px; cursor: pointer; font-size: 13px;
+  font-family: var(--mono, 'Roboto Mono', monospace);
+}
+.tool-chip:hover { background: var(--cardsoft, #F7F8F4); }
+
+/* executive summary card (the scannable top of a ruling) */
+.exec-summary-card {
+  background: linear-gradient(180deg, #fbfcf9 0%, var(--cardsoft, #F7F8F4) 100%);
+  border: 1px solid var(--structure, #50817C);
+  border-radius: 1.2rem; padding: 18px 20px; margin-bottom: 20px;
+}
+.exec-summary-head {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
+}
+.exec-summary-label {
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+  color: var(--structure, #50817C);
+}
+.exec-gen-btn {
+  background: var(--structure, #50817C); color: #fff; border: none;
+  border-radius: 0.88rem; padding: 6px 14px; cursor: pointer; font-size: 13px;
+}
+.exec-gen-btn:disabled { opacity: 0.6; cursor: wait; }
+.exec-summary-body { font-size: 15px; line-height: 1.6; color: var(--ink, #1A2530); }
+.exec-summary-empty { font-size: 14px; color: var(--muted, #5D6A70); margin: 0; }
+
+/* agenda-wide summary */
+.agenda-head-actions { display: flex; gap: 10px; align-items: center; }
+.agenda-summary-btn {
+  background: transparent !important; border: 1px solid var(--structure, #50817C) !important;
+  color: var(--structure, #50817C) !important; border-radius: 0.88rem;
+  padding: 8px 14px; cursor: pointer; font-size: 13px;
+}
+.agenda-summary-btn:disabled { opacity: 0.6; cursor: wait; }
+.agenda-summary {
+  background: var(--cardsoft, #F7F8F4); border-left: 3px solid var(--structure, #50817C);
+  border-radius: 0.88rem; padding: 16px 20px; margin-bottom: 20px;
+  font-size: 15px; line-height: 1.6; color: var(--ink, #1A2530);
+}
+.agenda-summary-label {
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+  color: var(--structure, #50817C); margin-bottom: 8px;
+}
 .addressed-section { border-top: 1px solid var(--hairline, #D5BA98); padding-top: 16px; }
 .addressed { color: #2e7d32; font-size: 14px; }
 .address-btn {

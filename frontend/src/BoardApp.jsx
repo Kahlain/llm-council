@@ -2,9 +2,11 @@ import { useState, useEffect } from 'react';
 import Stage1 from './components/Stage1';
 import Stage2 from './components/Stage2';
 import Stage3 from './components/Stage3';
+import ReactMarkdown from 'react-markdown';
 import Modal from './components/Modal';
 import PromptForm from './components/PromptForm';
 import SimpleForm from './components/SimpleForm';
+import Accordion from './components/Accordion';
 import MandatePage from './pages/MandatePage';
 import MembersPage from './pages/MembersPage';
 import { api } from './api';
@@ -26,6 +28,8 @@ export default function BoardApp() {
   const [currentAgenda, setCurrentAgenda] = useState(null); // full tree
   const [selectedPrompt, setSelectedPrompt] = useState(null); // { topicId, prompt }
   const [running, setRunning] = useState(false);
+  const [summarizing, setSummarizing] = useState(false);
+  const [agendaSummarizing, setAgendaSummarizing] = useState(false);
   const [personas, setPersonas] = useState(null);
   const [view, setView] = useState('console'); // 'console' | 'mandate' | 'members'
 
@@ -121,6 +125,52 @@ export default function BoardApp() {
     }
   };
 
+  const handleSummarizePrompt = async () => {
+    if (!selectedPrompt || !currentAgenda) return;
+    setSummarizing(true);
+    try {
+      await api.summarizePrompt(currentAgenda.id, selectedPrompt.prompt.id);
+      await refreshCurrent();
+    } catch (e) {
+      alert('Summary failed: ' + e.message);
+    } finally {
+      setSummarizing(false);
+    }
+  };
+
+  const handleSummarizeAgenda = async () => {
+    if (!currentAgenda) return;
+    setAgendaSummarizing(true);
+    try {
+      await api.summarizeAgenda(currentAgenda.id);
+      await refreshCurrent();
+    } catch (e) {
+      alert('Agenda summary failed: ' + e.message);
+    } finally {
+      setAgendaSummarizing(false);
+    }
+  };
+
+  // Copy the full ruling as JSON to the clipboard.
+  const handleCopyJson = async () => {
+    if (!selectedPrompt) return;
+    const data = {
+      agenda: currentAgenda?.title,
+      topic: selectedPrompt.topicId,
+      question: selectedPrompt.prompt.text,
+      justification: selectedPrompt.prompt.justification,
+      summary: selectedPrompt.prompt.summary || null,
+      action_taken: selectedPrompt.prompt.action_taken || null,
+      record: selectedPrompt.prompt.record,
+    };
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(data, null, 2));
+      alert('Ruling copied to clipboard as JSON.');
+    } catch (e) {
+      alert('Copy failed: ' + e.message);
+    }
+  };
+
   const rec = selectedPrompt?.prompt?.record;
 
   return (
@@ -183,8 +233,21 @@ export default function BoardApp() {
           <div className="board-tree-panel">
             <div className="agenda-head">
               <h2>{currentAgenda.title}</h2>
-              <button onClick={() => setModal('add-topic')}>+ Topic</button>
+              <div className="agenda-head-actions">
+                <button className="agenda-summary-btn" onClick={handleSummarizeAgenda} disabled={agendaSummarizing}>
+                  {agendaSummarizing ? 'Summarizing…' : (currentAgenda.summary ? 'Refresh summary' : 'Summarize agenda')}
+                </button>
+                <button onClick={() => setModal('add-topic')}>+ Topic</button>
+              </div>
             </div>
+
+            {/* Agenda-wide executive summary (reads all rulings) */}
+            {currentAgenda.summary && (
+              <div className="agenda-summary markdown-content">
+                <div className="agenda-summary-label">Agenda executive summary</div>
+                <ReactMarkdown>{currentAgenda.summary}</ReactMarkdown>
+              </div>
+            )}
 
             <div className="board-columns">
               {/* the tree */}
@@ -230,28 +293,55 @@ export default function BoardApp() {
                     )}
 
                     {rec && (
-                      <div className="delib-stages">
-                        <section>
-                          <h3>The Chair's brief</h3>
+                      <div className="ruling">
+                        {/* toolbar: copy JSON + stage */}
+                        <div className="ruling-toolbar">
+                          <button className="tool-chip" onClick={handleCopyJson}>Copy JSON</button>
+                          <button className="tool-chip" onClick={handleStageToAtlas}>Stage to Atlas</button>
+                        </div>
+
+                        {/* Executive summary card (new — the scannable top) */}
+                        <div className="exec-summary-card">
+                          <div className="exec-summary-head">
+                            <span className="exec-summary-label">Executive summary</span>
+                            {!selectedPrompt.prompt.summary && (
+                              <button className="exec-gen-btn" onClick={handleSummarizePrompt} disabled={summarizing}>
+                                {summarizing ? 'Generating…' : 'Generate'}
+                              </button>
+                            )}
+                          </div>
+                          {selectedPrompt.prompt.summary ? (
+                            <div className="exec-summary-body markdown-content">
+                              <ReactMarkdown>{selectedPrompt.prompt.summary}</ReactMarkdown>
+                            </div>
+                          ) : (
+                            <p className="exec-summary-empty">
+                              No summary yet. Generate a quick executive summary (a cheap prompt) before opening the full ruling.
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Accordions — all closed by default, open what you want */}
+                        <Accordion title="The Chair's ruling" subtitle={rec.stage3?.model}>
                           <Stage3 finalResponse={rec.stage3} />
-                        </section>
-                        <section>
-                          <h3>The board's standing</h3>
+                        </Accordion>
+                        <Accordion title="The voting" subtitle={`${rec.metadata?.aggregate_rankings?.length || 0} members ranked`}>
                           <Stage2
                             rankings={rec.stage2}
                             labelToModel={rec.metadata?.label_to_model}
                             aggregateRankings={rec.metadata?.aggregate_rankings}
                           />
-                        </section>
-                        <section>
-                          <h3>Individual opinions</h3>
+                        </Accordion>
+                        <Accordion title="The detailed answers" subtitle={`${rec.stage1?.length || 0} members answered`}>
                           <Stage1
                             responses={rec.stage1}
                             expectedModels={rec.stage1?.map((r) => r.model)}
                             errorsByModel={rec.metadata?.stage1_errors}
                           />
-                        </section>
-                        <section className="addressed-section">
+                        </Accordion>
+
+                        {/* addressed gate */}
+                        <div className="addressed-section">
                           {selectedPrompt.prompt.action_taken ? (
                             <div className="addressed">
                               <strong>Addressed:</strong> {selectedPrompt.prompt.action_taken}
@@ -261,10 +351,7 @@ export default function BoardApp() {
                               Mark addressed (what did you do with this?)
                             </button>
                           )}
-                          <button className="stage-btn" onClick={handleStageToAtlas}>
-                            Stage decision to Atlas
-                          </button>
-                        </section>
+                        </div>
                       </div>
                     )}
                   </div>

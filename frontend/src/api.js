@@ -225,6 +225,22 @@ export const api = {
     return r.json();
   },
 
+  // Per-ruling executive summary (cheap prompt, on-demand).
+  async summarizePrompt(agendaId, promptId) {
+    const r = await fetch(`${API_BASE}/api/agendas/${agendaId}/prompts/${promptId}/summarize`, {
+      method: 'POST',
+    });
+    if (!r.ok) throw new Error('Failed to summarize ruling');
+    return r.json();
+  },
+
+  // Agenda-wide executive summary (reads all rulings, on-demand).
+  async summarizeAgenda(agendaId) {
+    const r = await fetch(`${API_BASE}/api/agendas/${agendaId}/summarize`, { method: 'POST' });
+    if (!r.ok) throw new Error('Failed to summarize agenda');
+    return r.json();
+  },
+
   // Tier-2 logging: stage the decision as an Atlas record candidate (operator absorbs).
   async stageToAtlas(agendaId, promptId) {
     const r = await fetch(`${API_BASE}/api/agendas/${agendaId}/prompts/${promptId}/stage-to-atlas`, {

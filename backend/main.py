@@ -117,9 +117,10 @@ async def get_board_personas():
             "title": prof.get("title", m["name"]),
             "lens": m["lens"],
             "model": m["model"],
+            "provider": personas.provider_for_model(m["model"]),  # {provider,label,icon}
             "bio": prof.get("bio", ""),
             "personality": prof.get("personality", ""),
-            "photo": f"/board-portraits/{m['id']}.png",  # served static; placeholder until generated
+            "photo": f"/board-portraits/{m['id']}.png",
             "unprimed": m.get("system_prompt") is None,
         }
 
@@ -131,6 +132,7 @@ async def get_board_personas():
             "name": chair_prof.get("name", chair["name"]),
             "title": chair_prof.get("title", chair["name"]),
             "model": chair["model"],
+            "provider": personas.provider_for_model(chair["model"]),
             "bio": chair_prof.get("bio", ""),
             "personality": chair_prof.get("personality", ""),
             "photo": f"/board-portraits/{chair['id']}.png",

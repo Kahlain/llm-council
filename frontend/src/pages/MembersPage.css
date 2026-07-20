@@ -51,7 +51,21 @@
   letter-spacing: 1px;
 }
 
-.member-body { padding: 18px 20px 20px; }
+/* LLM provider badge — sits at the bottom-right of the purple portrait band */
+.member-card { position: relative; }
+.member-llm-badge {
+  position: absolute; top: 194px; right: 16px;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 8px rgba(26,37,48,0.2);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 2;
+}
+.member-llm-badge img { width: 22px; height: 22px; }
+.model-inline-icon {
+  width: 14px; height: 14px; vertical-align: -2px; margin-right: 6px;
+}
+
+.member-body { padding: 24px 20px 20px; }
 .member-name {
   font-family: var(--display, 'Fraunces', serif);
   font-size: 21px; color: var(--ink, #1A2530); margin-bottom: 2px;
